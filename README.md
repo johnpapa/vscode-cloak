@@ -81,6 +81,8 @@ Only TextMateRule scopes apply. This means that if those scopes do not exist for
 
 If you want to add or modify the scopes that apply to your secrets, you may change them in the _settings.json_ for VS Code. Find the setting for `cloak.environmentKeys` and modify as needed. If you ever need to revert to the defaults, choose the command `Cloak: Restore default scopes`.
 
+In a theme that doesn't color variable names, the names in a `.env` file are hidden along with their values. The same happens in any theme if you use the `mikestead.dotenv` extension.
+
 ### Logging
 
 Cloak writes to VS Code's log output. You can open the output panel and select "Cloak" to see the log. This can be helpful when reporting issues.
