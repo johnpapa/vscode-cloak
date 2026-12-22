@@ -5,6 +5,16 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
+    ignore:
+      # Keep in step with the minimum VS Code version in engines.vscode
+      - dependency-name: '@types/vscode'
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+      # Keep in step with the Node.js version CI runs on
+      - dependency-name: '@types/node'
+        update-types:
+          - version-update:semver-major
 
   - package-ecosystem: github-actions
     directory: /
