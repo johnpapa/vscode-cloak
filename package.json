@@ -60,12 +60,12 @@
         },
         "cloak.environmentKeys": {
           "type": "string",
-          "default": "string.quoted.double.env,string.quoted.single.env,constant.numeric.env,variable.other.env,string.quoted.single.ini,constant.numeric.ini,string.quoted.double.ini",
+          "default": "source.dotenv,property.value.dotenv,property.value.dotenv comment.line.dotenv,string.quoted.double.dotenv,string.quoted.single.dotenv,constant.numeric.dotenv,constant.character.escape.dotenv,variable.interpolation.dotenv,keyword.interpolation.begin.dotenv,keyword.interpolation.end.dotenv,source.env,string.quoted.double.env,string.quoted.single.env,constant.numeric.env,constant.language.env,constant.character.escape.env,variable.other.env,keyword.other.env,keyword.other.template.begin.env,keyword.other.template.end.env,string.quoted.single.ini,constant.numeric.ini,string.quoted.double.ini",
           "description": "Specifies the scopes for the environment keys that will be affected"
         },
         "cloak.environmentComments": {
           "type": "string",
-          "default": "comment.line.number-sign.env,comment.line.number-sign.ini",
+          "default": "comment.line.dotenv,comment.line.number-sign.env,comment.line.number-sign.ini",
           "description": "Specifies the scopes for the environment file comments that will be affected"
         }
       }
@@ -118,6 +118,7 @@
     "@types/vscode": "^1.85.0",
     "@typescript-eslint/eslint-plugin": "^7.18.0",
     "@typescript-eslint/parser": "^7.18.0",
+    "@vscode/test-electron": "^2.4.0",
     "eslint": "^8.57.0",
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-prettier": "^5.5.7",
@@ -133,8 +134,9 @@
     "sinon": "^19.0.0",
     "ts-loader": "^9.5.1",
     "typescript": "^5.6.0",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.4.1",
     "webpack": "^5.114.1",
-    "webpack-cli": "^5.1.4",
-    "@vscode/test-electron": "^2.4.0"
+    "webpack-cli": "^5.1.4"
   }
 }
