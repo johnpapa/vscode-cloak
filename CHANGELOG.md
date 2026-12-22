@@ -2,7 +2,7 @@
 
 All notable changes to the "vscode-cloak" extension will be documented in this file.
 
-## Unreleased
+## 0.5.2 - 2026-12-22
 
 - Fixed secrets staying visible in `.env` files on VS Code 1.106 and later, which labels `.env` text in a new way. ([#109](https://github.com/johnpapa/vscode-cloak/issues/109))
 - Fixed unquoted values staying visible when the `mikestead.dotenv` extension is installed. Names are hidden too with that extension.
