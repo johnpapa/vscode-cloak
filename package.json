@@ -120,7 +120,7 @@
     "@typescript-eslint/parser": "^7.18.0",
     "eslint": "^8.57.0",
     "eslint-config-prettier": "^9.1.0",
-    "eslint-plugin-prettier": "^5.2.0",
+    "eslint-plugin-prettier": "^5.5.7",
     "glob": "^10.4.0",
     "istanbul-lib-coverage": "^3.2.2",
     "istanbul-lib-instrument": "^6.0.3",
@@ -129,11 +129,11 @@
     "istanbul-reports": "^3.1.7",
     "mocha": "^10.8.0",
     "mocha-multi-reporters": "^1.5.1",
-    "prettier": "^3.4.0",
+    "prettier": "^3.10.3",
     "sinon": "^19.0.0",
     "ts-loader": "^9.5.1",
     "typescript": "^5.6.0",
-    "webpack": "^5.97.0",
+    "webpack": "^5.114.1",
     "webpack-cli": "^5.1.4",
     "@vscode/test-electron": "^2.4.0"
   }
