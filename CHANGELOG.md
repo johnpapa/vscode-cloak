@@ -2,6 +2,10 @@
 
 All notable changes to the "vscode-cloak" extension will be documented in this file.
 
+## Unreleased
+
+- Stopped including the sample `.env` file in the packaged extension.
+
 ## 0.5.1 - 2026-07-21
 
 - Fixed a crash path when toggling secrets with unexpected TextMate rule entries.
