@@ -132,7 +132,7 @@
     "mocha-multi-reporters": "^1.5.1",
     "prettier": "^3.10.3",
     "sinon": "^19.0.0",
-    "ts-loader": "^9.5.1",
+    "ts-loader": "^10.0.0",
     "typescript": "^5.6.0",
     "vscode-oniguruma": "^2.0.1",
     "vscode-textmate": "^9.4.1",
