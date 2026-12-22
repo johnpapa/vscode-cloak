@@ -4,7 +4,7 @@ All notable changes to the "vscode-cloak" extension will be documented in this f
 
 ## Unreleased
 
-- Fixed secrets staying visible in `.env` files on VS Code 1.111 and later, which labels `.env` text in a new way. ([#109](https://github.com/johnpapa/vscode-cloak/issues/109))
+- Fixed secrets staying visible in `.env` files on VS Code 1.106 and later, which labels `.env` text in a new way. ([#109](https://github.com/johnpapa/vscode-cloak/issues/109))
 - Fixed unquoted values staying visible when the `mikestead.dotenv` extension is installed. Names are hidden too with that extension.
 - After updating, run `Cloak: Hide Secrets` again. If you changed `cloak.environmentKeys` or have run `Cloak: Restore Default Scopes` before, run `Cloak: Restore Default Scopes` first.
 - Stopped including the sample `.env` file in the packaged extension.

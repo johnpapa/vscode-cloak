@@ -29,7 +29,7 @@ const themeRules: IRawTheme['settings'] = [
 ];
 
 const grammars = {
-  // VS Code 1.111 and later
+  // VS Code 1.106 and later
   builtIn: {
     scopeName: 'source.dotenv',
     file: () => path.join(vscode.env.appRoot, 'extensions/dotenv/syntaxes/dotenv.tmLanguage.json'),
