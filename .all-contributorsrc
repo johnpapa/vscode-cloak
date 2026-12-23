@@ -15,6 +15,15 @@
         "test",
         "code"
       ]
+    },
+    {
+      "login": "divanoli",
+      "name": "Divanoli Mydeen Pitchai",
+      "avatar_url": "https://avatars.githubusercontent.com/u/12023205?v=4",
+      "profile": "https://github.com/divanoli",
+      "contributions": [
+        "doc"
+      ]
     }
   ],
   "contributorsPerLine": 7,
