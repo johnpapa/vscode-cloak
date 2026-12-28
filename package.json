@@ -151,6 +151,6 @@
     "vscode-oniguruma": "^2.0.1",
     "vscode-textmate": "^9.4.1",
     "webpack": "^5.114.4",
-    "webpack-cli": "^7.3.3"
+    "webpack-cli": "^8.0.0"
   }
 }

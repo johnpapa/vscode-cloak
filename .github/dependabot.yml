@@ -15,10 +15,23 @@ updates:
       - dependency-name: '@types/node'
         update-types:
           - version-update:semver-major
-      # ts-loader 10 needs TypeScript 7, which typescript-eslint doesn't support yet
+      # typescript-eslint doesn't support TypeScript 7 yet, and ts-loader 10 needs it
       - dependency-name: ts-loader
         update-types:
           - version-update:semver-major
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
+    groups:
+      npm-minor-patch:
+        applies-to: version-updates
+        update-types:
+          - minor
+          - patch
+      npm-major:
+        applies-to: version-updates
+        update-types:
+          - major
 
   - package-ecosystem: github-actions
     directory: /
