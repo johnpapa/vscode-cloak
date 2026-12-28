@@ -1,12 +1,12 @@
 import {
   updateEditorTokenColorCustomization,
-  getColorCustomizationConfig,
   getEnvironmentKeys,
   getEnvironmentComments,
   getTextMateRules,
   updateEnvironmentKeys,
   updateEnvironmentComments,
   getHideComments,
+  secretsAreHidden,
 } from './configuration';
 import { TextMateRulesNames, TextMateScopeDefaults } from './models';
 
@@ -35,18 +35,6 @@ export async function toggleSecretsHandler() {
   } else {
     await hideSecretsHandler();
   }
-}
-
-function secretsAreHidden() {
-  let isHidingSecrets = false;
-  const config = getColorCustomizationConfig();
-  const textMateRules = config.get('textMateRules');
-  if (Array.isArray(textMateRules)) {
-    isHidingSecrets = textMateRules.some(
-      rule => hasRuleName(rule) && rule.name === TextMateRulesNames.envKeys,
-    );
-  }
-  return isHidingSecrets;
 }
 
 export async function hideSecretsHandler() {

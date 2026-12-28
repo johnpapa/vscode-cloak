@@ -2,6 +2,11 @@
 
 All notable changes to the "vscode-cloak" extension will be documented in this file.
 
+## Unreleased
+
+- Added `cloak.files`, to hide values in files other than `.env`. It starts with `local.settings.json`, so `Cloak: Hide Secrets` now hides the values there too. ([#18](https://github.com/johnpapa/vscode-cloak/issues/18))
+- Added `cloak.fileKeys`, to hide only the values of names such as `password` or `token` in those files. ([#58](https://github.com/johnpapa/vscode-cloak/issues/58))
+
 ## 0.5.2 - 2026-12-22
 
 - Fixed secrets staying visible in `.env` files on VS Code 1.106 and later, which labels `.env` text in a new way. ([#109](https://github.com/johnpapa/vscode-cloak/issues/109))

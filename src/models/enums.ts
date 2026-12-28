@@ -8,7 +8,9 @@ export enum Commands {
 export enum Settings {
   HideComments = 'hideComments',
   EnvironmentKeys = 'environmentKeys',
-  EnvironmentComments = 'environmentComments'
+  EnvironmentComments = 'environmentComments',
+  Files = 'files',
+  FileKeys = 'fileKeys'
 }
 
 export enum Sections {
