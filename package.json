@@ -120,7 +120,7 @@
     "@typescript-eslint/parser": "^8.77.0",
     "@vscode/test-electron": "^2.4.0",
     "eslint": "^8.57.0",
-    "eslint-config-prettier": "^9.1.0",
+    "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-prettier": "^5.5.7",
     "glob": "^15.0.10",
     "istanbul-lib-coverage": "^3.2.2",
