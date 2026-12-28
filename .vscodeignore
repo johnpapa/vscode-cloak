@@ -26,7 +26,7 @@ tsconfig.json
 webpack.config.json
 coverage/
 out-cov/
-.eslintrc
+eslint.config.mjs
 .prettierrc
 docs
 testworkspace

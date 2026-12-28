@@ -11,7 +11,7 @@ updates:
         update-types:
           - version-update:semver-major
           - version-update:semver-minor
-      # Keep in step with the Node.js version CI runs on
+      # Stay on a Node.js version that the supported VS Code versions run
       - dependency-name: '@types/node'
         update-types:
           - version-update:semver-major
