@@ -72,9 +72,9 @@ npm run watch
 # Package the extension (.vsix)
 npm run package
 
-# Publish to VS Code Marketplace
-npm run publish
 ```
+
+**To publish:** Only John publishes: run the [Publish workflow](https://github.com/johnpapa/vscode-cloak/actions/workflows/publish.yml) on `main`, then approve it. It uses Marketplace trusted publishing, so there is no token.
 
 To debug locally, press `F5` in VS Code — this launches an Extension Development Host with the extension loaded (see `.vscode/launch.json`).
 
