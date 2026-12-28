@@ -1,7 +1,7 @@
 {
   "name": "vscode-cloak",
   "displayName": "Cloak",
-  "description": "Cloak hides/shows your secrets in environment files, to avoid accidentally sharing them with everyone who sees your screen.",
+  "description": "Cloak hides/shows your secrets in environment files, and in other files you list, to avoid accidentally sharing them with everyone who sees your screen.",
   "publisher": "johnpapa",
   "version": "0.5.2",
   "license": "SEE LICENSE IN LICENSE.md",
