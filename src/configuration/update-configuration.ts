@@ -37,6 +37,14 @@ export async function updateEnvironmentComments(envComments: string) {
   return await updateGlobalConfiguration<string>(Settings.EnvironmentComments, envComments);
 }
 
+export async function updateFiles(files: string[] | undefined) {
+  return await updateGlobalConfiguration<string[]>(Settings.Files, files);
+}
+
+export async function updateFileKeys(keys: string | undefined) {
+  return await updateGlobalConfiguration<string>(Settings.FileKeys, keys);
+}
+
 export async function updateHideComments(hide: boolean) {
   return await updateGlobalConfiguration<boolean>(Settings.HideComments, hide);
 }

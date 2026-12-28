@@ -46,11 +46,39 @@ Now enjoy exploring the rest of the features explained in the docs!
 
 ## Settings
 
-| Property                  | Description                                                                  |
-| ------------------------- | ---------------------------------------------------------------------------- |
-| cloak.hideComments        | Specifies whether comments will be affected                                  |
-| cloak.environmentKeys     | Specifies the scopes for the environment keys that will be affected          |
-| cloak.environmentComments | Specifies the scopes for the environment file comments that will be affected |
+| Property                  | Description                                                                                        |
+| ------------------------- | -------------------------------------------------------------------------------------------------- |
+| cloak.files               | Other files to hide values in. Starts with `local.settings.json`                                   |
+| cloak.fileKeys            | In those files, hide only the values of names that match this pattern. When empty, hides every one |
+| cloak.hideComments        | Specifies whether comments will be affected                                                        |
+| cloak.environmentKeys     | Specifies the scopes for the environment keys that will be affected                                |
+| cloak.environmentComments | Specifies the scopes for the environment file comments that will be affected                       |
+
+## Hide values in other files
+
+List the files in your _settings.json_. A name matches in any folder, and patterns work too:
+
+```json
+"cloak.files": ["local.settings.json", "secrets.yaml", "config/*.json"]
+```
+
+`Cloak: Hide Secrets` and `Cloak: Show Secrets` then work on them as they do on `.env` files. Your list replaces the default one, so keep `local.settings.json` in it if you need it.
+
+Every value in those files is hidden. To hide only some, give the names to look for, as a regular expression:
+
+```json
+"cloak.fileKeys": "password|token|secret|key"
+```
+
+This looks at the name on the same line as the value. For a file that keeps them on separate lines, such as `"name": "API_KEY"` above `"value": "..."`, leave `cloak.fileKeys` empty.
+
+**Before you share your screen**, know where VS Code still shows values from these files:
+
+- The **Outline** panel, for JSON files
+- Removed lines in an inline diff, and a peek window
+- Search results
+- The minimap, if you made it larger
+- The editor itself, for a split second when you open a file
 
 ## Commands
 
@@ -73,9 +101,9 @@ here are the really important aspects of Cloak:
 - Cloak does not store any information about your secrets
 - Cloak does change the foreground color to an alpha color of 00, which makes the secret transparent and hidden
 
-Cloak uses TextMateRules scopes to match syntax found in the VS Code editor. When it finds a match, these values can be hidden or shown.
+In `.env` files, Cloak uses TextMateRules scopes to match syntax found in the VS Code editor. When it finds a match, these values can be hidden or shown.
 
-Only TextMateRule scopes apply. This means that if those scopes do not exist for a specific key or secret you want to hide, it cannot be done with cloak. You can determine if the scope you are looking for will work by using the _Developer: Inspect Editor Tokens and Scope_ command from the command palette, then selecting the key and seeing the scope.
+Only TextMateRule scopes apply. This means that if those scopes do not exist for a specific key or secret you want to hide, list the file in `cloak.files` instead. You can determine if the scope you are looking for will work by using the _Developer: Inspect Editor Tokens and Scope_ command from the command palette, then selecting the key and seeing the scope.
 
 ![Inspect Scopes](./resources/inspect-scopes.png)
 
@@ -95,7 +123,7 @@ See the [CHANGELOG](/changelog) latest changes.
 
 ### Does Cloak work in files other than `.env` files?
 
-Not currently. Cloak relies on the TextMateRules and scopes that VS Code supports. These currently only support known scopes, and there is no way I could find that would narrow down the contents of specific files. If this changes, or if you have ideas, please consider proposing a Pull Request.
+Yes. See [Hide values in other files](#hide-values-in-other-files).
 
 ## Try the Code
 

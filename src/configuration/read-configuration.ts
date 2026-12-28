@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { Sections, Settings } from '../models';
+import { Sections, Settings, TextMateRulesNames } from '../models';
 
 const { workspace } = vscode;
 
@@ -23,6 +23,24 @@ export function getEnvironmentComments() {
 
 export function getHideComments() {
   return readConfiguration<boolean>(Settings.HideComments, false);
+}
+
+/** The files to hide values in, besides `.env` files. */
+export function getFiles() {
+  const files = readConfiguration<unknown>(Settings.Files, []);
+  return Array.isArray(files)
+    ? files.filter((file): file is string => typeof file === 'string' && !!file.trim())
+    : [];
+}
+
+export function getFileKeys() {
+  const keys = readConfiguration<unknown>(Settings.FileKeys, '');
+  return typeof keys === 'string' ? keys : '';
+}
+
+export function secretsAreHidden() {
+  const rules: unknown = getTextMateRules();
+  return Array.isArray(rules) && rules.some(rule => rule?.name === TextMateRulesNames.envKeys);
 }
 
 export function readConfiguration<T>(setting: Settings, defaultValue?: T | undefined) {

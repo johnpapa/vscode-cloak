@@ -9,12 +9,14 @@ import {
   restoreDefaultScopesHandler,
 } from './commands';
 import { updateStatusBar } from './statusbar';
+import { watchFiles } from './files';
 
 export function activate(context: vscode.ExtensionContext) {
   Logger.info('Cloak is initialized.');
 
   registerCommands();
   updateStatusBar();
+  watchFiles(context);
 }
 
 function registerCommands() {

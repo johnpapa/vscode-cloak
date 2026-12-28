@@ -9,6 +9,8 @@ vscode-cloak/
 ├── src/
 │   ├── extension.ts              # Activation entry point, command registration
 │   ├── commands.ts               # Command handlers (hide, show, toggle, restoreDefaults)
+│   ├── files.ts                  # Hides values in the files listed in cloak.files
+│   ├── hidden-text.ts            # Finds the values in a file's text (no VS Code API)
 │   ├── statusbar.ts              # Status bar item (eye icon, toggle command)
 │   ├── logging.ts                # Output channel logger
 │   ├── configuration/
@@ -26,6 +28,7 @@ vscode-cloak/
 │       └── suite/
 │           ├── index.ts          # Mocha config (TDD UI, xunit reporter)
 │           ├── basic.test.ts     # Extension activation, command/setting registration tests
+│           ├── files.test.ts     # Values hidden in other files
 │           ├── extension.test.ts # Placeholder test suite
 │           └── lib/
 │               ├── constants.ts          # Test helpers (executeCommand)
@@ -98,6 +101,7 @@ Key test file: `src/test/suite/basic.test.ts` — verifies extension activation,
 - **Command registration chain:** Commands are declared in `package.json` → enum IDs live in `src/models/enums.ts` (`Commands` enum) → handlers are in `src/commands.ts` → registration happens in `src/extension.ts` (`registerCommands()`).
 - **Configuration pattern:** Settings are declared in `package.json` `contributes.configuration` → read via `src/configuration/read-configuration.ts` → written via `src/configuration/update-configuration.ts`. Setting keys are in the `Settings` enum.
 - **TextMateRules mechanism:** Cloak works by injecting/removing TextMateRules into `editor.tokenColorCustomizations`. It sets foreground to `#19354900` (alpha 0 = transparent) to hide values. The scope defaults are in the `TextMateScopeDefaults` enum.
+- **Other files:** TextMate rules apply to a whole language, so files in `cloak.files` are hidden with editor decorations instead. Both follow the same state: secrets are hidden when the `envKeys` rule exists. When a line is unclear, hide more, not less.
 - **Re-export pattern:** Both `src/models/index.ts` and `src/configuration/index.ts` re-export all members from their submodules.
 - **Status bar:** A left-aligned status bar item with an eye icon, bound to `toggleSecrets`.
 
@@ -129,4 +133,4 @@ This project does not have a docs site — documentation is in `README.md`. For 
 - **Tests require a VS Code instance** — you cannot run `mocha` directly. Tests must run through `vscode-test` which downloads and launches a real VS Code instance.
 - **Webpack must run before tests** — `npm test` handles this via `test-compile`, but if you run `just-test` alone, make sure you've already built.
 - **`package.json` and enums must stay in sync** — if you add a command to `package.json` but forget the `Commands` enum (or vice versa), the `basic.test.ts` test will catch it.
-- **Scope compatibility** — if a file type's grammar does not expose expected TextMate scopes, Cloak cannot hide those values. Inspect scopes with **Developer: Inspect Editor Tokens and Scopes**.
+- **Scope compatibility** — if a file type's grammar does not expose expected TextMate scopes, Cloak can hide those values only when the file is listed in `cloak.files`. Inspect scopes with **Developer: Inspect Editor Tokens and Scopes**.

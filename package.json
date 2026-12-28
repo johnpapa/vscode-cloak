@@ -67,6 +67,21 @@
           "type": "string",
           "default": "comment.line.dotenv,comment.line.number-sign.env,comment.line.number-sign.ini",
           "description": "Specifies the scopes for the environment file comments that will be affected"
+        },
+        "cloak.files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "local.settings.json"
+          ],
+          "markdownDescription": "Other files to hide values in, by name, path or pattern, such as `secrets.yaml` or `config/*.json`"
+        },
+        "cloak.fileKeys": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "In the files listed in `#cloak.files#`, hide only the values of names that match this regular expression, such as `password|token|secret|key`. Capitals don't matter. When empty, every value is hidden"
         }
       }
     },

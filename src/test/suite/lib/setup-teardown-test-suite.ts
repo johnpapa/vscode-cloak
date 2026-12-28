@@ -3,9 +3,13 @@ import {
   getHideComments,
   getEnvironmentKeys,
   getEnvironmentComments,
+  getFiles,
+  getFileKeys,
   updateEnvironmentKeys,
   updateEnvironmentComments,
   updateHideComments,
+  updateFiles,
+  updateFileKeys,
 } from '../../../configuration';
 
 export async function setupTestSuite(
@@ -18,6 +22,8 @@ export async function setupTestSuite(
   originalValues.hideComments = getHideComments();
   originalValues.environmentKeys = getEnvironmentKeys();
   originalValues.environmentComments = getEnvironmentComments();
+  originalValues.files = getFiles();
+  originalValues.fileKeys = getFileKeys();
 
   // Set the test values
   await updateEnvironmentKeys(TextMateScopeDefaults.envKeys);
@@ -31,4 +37,6 @@ export async function teardownTestSuite(originalValues: ISettings) {
   await updateEnvironmentKeys(originalValues.environmentKeys);
   await updateEnvironmentComments(originalValues.environmentComments);
   await updateHideComments(originalValues.hideComments);
+  await updateFiles(originalValues.files);
+  await updateFileKeys(originalValues.fileKeys);
 }
