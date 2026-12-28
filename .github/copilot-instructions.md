@@ -23,7 +23,7 @@ This is a **VS Code extension** written in TypeScript. The `package.json` `contr
 ## Code Style
 
 - **Formatter:** Prettier — single quotes, trailing commas, 100-char line width, 2-space indent (see `.prettierrc.js`)
-- **Linter:** ESLint with `@typescript-eslint` parser (see `.eslintrc`)
+- **Linter:** ESLint with `@typescript-eslint` parser (see `eslint.config.mjs`)
 - Lint with `npm run lint`, auto-fix with `npm run lint-fix`
 
 ## Test Conventions

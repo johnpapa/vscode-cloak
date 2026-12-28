@@ -35,7 +35,7 @@ vscode-cloak/
 ├── .vscode/                      # Dev environment (launch configs, tasks)
 ├── webpack.config.js             # Bundles src/extension.ts → dist/extension.js
 ├── tsconfig.json                 # TypeScript config (commonjs, es6, strict)
-├── .eslintrc                     # ESLint + TypeScript parser
+├── eslint.config.mjs             # ESLint + TypeScript parser
 ├── .prettierrc.js                # Prettier (single quotes, trailing commas, 100 width)
 ├── package.json                  # Extension manifest — commands, settings, menus, keybindings
 ├── CHANGELOG.md                  # Version history
