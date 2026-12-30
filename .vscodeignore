@@ -32,3 +32,8 @@ docs
 testworkspace
 webpack.config.js
 .prettierrc.js
+
+# The README loads its pictures from GitHub, so the package needs only the icon
+resources/**
+!resources/cloak.png
+AGENTS.md
