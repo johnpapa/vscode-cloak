@@ -2,7 +2,7 @@
 
 All notable changes to the "vscode-cloak" extension will be documented in this file.
 
-## Unreleased
+## 0.6.1 - 2026-12-30
 
 - Fixed `Cloak: Hide Secrets` and `Cloak: Show Secrets` deleting your other colors in `editor.tokenColorCustomizations`. Colors deleted by an earlier version don't come back. ([#157](https://github.com/johnpapa/vscode-cloak/issues/157))
 - Fixed secrets staying visible in a workspace that has its own `textMateRules`. ([#158](https://github.com/johnpapa/vscode-cloak/issues/158))
@@ -12,6 +12,7 @@ All notable changes to the "vscode-cloak" extension will be documented in this f
 - Changed the eye in the status bar: it is closed while secrets are hidden. ([#162](https://github.com/johnpapa/vscode-cloak/issues/162))
 - Changed `cloak.files` in a workspace to add to your own list, not replace it. ([#162](https://github.com/johnpapa/vscode-cloak/issues/162))
 - Turned off word suggestions in `.env` files, because they showed hidden values. To turn them back on, set `editor.wordBasedSuggestions` for `[dotenv]`. ([#162](https://github.com/johnpapa/vscode-cloak/issues/162))
+- Made the download about 60 times smaller by leaving out pictures that only the README uses. ([#164](https://github.com/johnpapa/vscode-cloak/issues/164))
 
 ## 0.6.0 - 2026-12-28
 
