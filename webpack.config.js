@@ -17,6 +17,9 @@ const config = {
     devtoolModuleFilenameTemplate: '../[resource-path]',
   },
   devtool: 'source-map',
+  // Ship the code that the tests run. The minifier changed what one condition means:
+  // !(typeof a === 'object' && b) became !'object' == typeof a && b
+  optimization: { minimize: false },
   externals: {
     vscode: 'commonjs vscode',
   },

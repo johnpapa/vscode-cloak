@@ -2,13 +2,16 @@ import {
   updateEditorTokenColorCustomization,
   getEnvironmentKeys,
   getEnvironmentComments,
-  getTextMateRules,
+  getUserColorCustomizations,
   updateEnvironmentKeys,
   updateEnvironmentComments,
   getHideComments,
   secretsAreHidden,
+  toRules,
 } from './configuration';
 import { TextMateRulesNames, TextMateScopeDefaults } from './models';
+
+const hiddenColor = '#19354900';
 
 interface ITextMateRule {
   name?: string;
@@ -17,7 +20,9 @@ interface ITextMateRule {
 }
 
 function hasRuleName(rule: unknown): rule is ITextMateRule & { name: string } {
-  return typeof rule === 'object' && rule !== null && typeof (rule as ITextMateRule).name === 'string';
+  return (
+    typeof rule === 'object' && rule !== null && typeof (rule as ITextMateRule).name === 'string'
+  );
 }
 
 function isCloakRuleName(name: string) {
@@ -38,56 +43,33 @@ export async function toggleSecretsHandler() {
 }
 
 export async function hideSecretsHandler() {
-  const envKeys = getEnvironmentKeys();
-  const envComments = getEnvironmentComments();
-  const existingRules = getTextMateRules();
-  const hideComments = getHideComments();
-
-  // remove existing rules for the cloak scopes
-  const newRules = existingRules.filter(rule => {
-    return !(hasRuleName(rule) && isCloakRuleName(rule.name));
-  });
-
-  // add the envKeys scope
-  newRules.push({
-    name: TextMateRulesNames.envKeys,
-    scope: envKeys,
-    settings: {
-      foreground: '#19354900',
+  const rules: ITextMateRule[] = [
+    {
+      name: TextMateRulesNames.envKeys,
+      scope: getEnvironmentKeys(),
+      settings: { foreground: hiddenColor },
     },
-  });
-
-  if (hideComments) {
-    // add the envKeys scope
-    newRules.push({
+  ];
+  if (getHideComments()) {
+    rules.push({
       name: TextMateRulesNames.envComments,
-      scope: envComments,
-      settings: {
-        foreground: '#19354900',
-      },
+      scope: getEnvironmentComments(),
+      settings: { foreground: hiddenColor },
     });
   }
-
-  const value = {
-    textMateRules: newRules,
-  };
-
-  await updateEditorTokenColorCustomization(value);
+  await replaceCloakRules(rules);
 }
 
 export async function showSecretsHandler() {
-  const existingRules = getTextMateRules();
-  let newRules = [];
+  await replaceCloakRules([]);
+}
 
-  if (Array.isArray(existingRules)) {
-    newRules = existingRules.filter(rule => {
-      return !(hasRuleName(rule) && isCloakRuleName(rule.name));
-    });
-  }
-
-  const value = {
-    textMateRules: newRules,
-  };
-
-  await updateEditorTokenColorCustomization(value);
+/** Changes Cloak's own rules in the user settings and leaves everything else there as it is. */
+async function replaceCloakRules(cloakRules: ITextMateRule[]) {
+  const { textMateRules, ...others } = getUserColorCustomizations();
+  const rules = toRules(textMateRules)
+    .filter((rule) => !(hasRuleName(rule) && isCloakRuleName(rule.name)))
+    .concat(cloakRules);
+  const value = rules.length ? { ...others, textMateRules: rules } : others;
+  await updateEditorTokenColorCustomization(Object.keys(value).length ? value : undefined);
 }

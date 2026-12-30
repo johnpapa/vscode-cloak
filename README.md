@@ -73,7 +73,7 @@ Cloak can hide values in any text file you list, such as JSON, YAML, INI or XML.
 
 1. Press `F1` and choose `Cloak: Hide Secrets`
 
-`Cloak: Show Secrets` brings the values back. `Cloak: Toggle Secrets` and the eye icon in the status bar switch between the two. All of them work on your `.env` files and your listed files together.
+`Cloak: Show Secrets` brings the values back. `Cloak: Toggle Secrets` and the eye icon in the status bar switch between the two. All of them work on your `.env` files and your listed files together. The eye is closed while secrets are hidden.
 
 | Entry                    | Matches                                                  |
 | ------------------------ | -------------------------------------------------------- |
@@ -82,7 +82,7 @@ Cloak can hide values in any text file you list, such as JSON, YAML, INI or XML.
 | `*.secret.*`             | Names with `.secret.` in them, such as `app.secret.json` |
 | `/Users/me/app/keys.ini` | That one file                                            |
 
-Your list replaces the default one, so keep `local.settings.json` in it if you use that file. To hide only `.env` files, set `cloak.files` to `[]`.
+Your list replaces the default one, so keep `local.settings.json` in it if you use that file. To hide only `.env` files, set `cloak.files` to `[]`. A workspace can add files with its own `cloak.files`, but it can't take yours off.
 
 ### Hide only some values
 
@@ -111,17 +111,18 @@ password:
 - It is a regular expression. It matches any part of a name, and capitals don't matter.
 - It applies to every file in `cloak.files`, but not to `.env` files.
 - Everything under a matching name is hidden too, such as a whole `secrets:` block.
-- The name has to be on the same line as its value. If a file keeps them apart, such as `"name": "API_KEY"` above `"value": "..."`, leave `cloak.fileKeys` empty.
+- The name has to be on the same line as its value, and before it. If a file keeps them apart, such as `"name": "API_KEY"` above `"value": "..."`, leave `cloak.fileKeys` empty.
 
 When Cloak can't tell a name from a value, it hides the whole line.
 
 ### What Cloak can't hide
 
-**Check these before you share your screen.** VS Code can still show values from your listed files in:
+**Check these before you share your screen.** VS Code can still show hidden values in:
 
 - The **Outline** panel, for JSON files. Close it
 - An inline diff, on removed lines. Use the side by side view, in a window wide enough for it
 - Search results and peek windows
+- Suggestions as you type in a listed file. Cloak turns off word suggestions in `.env` files only
 - The minimap, if you made it larger
 - The editor, for a split second when you open a file. Open it before you share
 
@@ -146,15 +147,15 @@ here are the really important aspects of Cloak:
 - Cloak does not store any information about your secrets
 - Cloak does change the foreground color to an alpha color of 00, which makes the secret transparent and hidden
 
-In the files you list in `cloak.files`, Cloak finds the values itself and makes them transparent in the open editor. The rest of this section is about `.env` files.
+In `.env` files and the files you list in `cloak.files`, Cloak finds the values itself and makes them transparent in the open editor. The rest of this section is about `.env` files.
 
-In `.env` files, Cloak uses TextMateRules scopes to match syntax found in the VS Code editor. When it finds a match, these values can be hidden or shown.
+In `.env` files, Cloak also uses TextMateRules scopes to match syntax found in the VS Code editor. When it finds a match, these values can be hidden or shown.
 
 Only TextMateRule scopes apply. This means that if those scopes do not exist for a specific key or secret you want to hide, list the file in `cloak.files` instead. You can determine if the scope you are looking for will work by using the _Developer: Inspect Editor Tokens and Scope_ command from the command palette, then selecting the key and seeing the scope.
 
 ![Inspect Scopes](./resources/inspect-scopes.png)
 
-If you want to add or modify the scopes that apply to your secrets, you may change them in the _settings.json_ for VS Code. Find the setting for `cloak.environmentKeys` and modify as needed. If you ever need to revert to the defaults, choose the command `Cloak: Restore default scopes`.
+If you want to add or modify the scopes that apply to your secrets, you may change them in the _settings.json_ for VS Code. Find the setting for `cloak.environmentKeys` and modify as needed. To keep some values visible, take out the `dotenv` scopes you don't want hidden. If you ever need to revert to the defaults, choose the command `Cloak: Restore default scopes`.
 
 In a theme that doesn't color variable names, the names in a `.env` file are hidden along with their values. The same happens in any theme if you use the `mikestead.dotenv` extension.
 

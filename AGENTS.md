@@ -101,7 +101,8 @@ Key test file: `src/test/suite/basic.test.ts` — verifies extension activation,
 - **Command registration chain:** Commands are declared in `package.json` → enum IDs live in `src/models/enums.ts` (`Commands` enum) → handlers are in `src/commands.ts` → registration happens in `src/extension.ts` (`registerCommands()`).
 - **Configuration pattern:** Settings are declared in `package.json` `contributes.configuration` → read via `src/configuration/read-configuration.ts` → written via `src/configuration/update-configuration.ts`. Setting keys are in the `Settings` enum.
 - **TextMateRules mechanism:** Cloak works by injecting/removing TextMateRules into `editor.tokenColorCustomizations`. It sets foreground to `#19354900` (alpha 0 = transparent) to hide values. The scope defaults are in the `TextMateScopeDefaults` enum.
-- **Other files:** TextMate rules apply to a whole language, so files in `cloak.files` are hidden with editor decorations instead. Both follow the same state: secrets are hidden when the `envKeys` rule exists. When a line is unclear, hide more, not less.
+- **Decorations:** TextMate rules apply to a whole language, so files in `cloak.files` are hidden with editor decorations instead (`src/hidden-text.ts`). `.env` files get both, because rules miss selected text in high contrast themes, brackets and values over several lines, and a workspace's rules can replace them (`src/env-text.ts`). Both follow the same state: secrets are hidden when the `envKeys` rule exists in the user settings. When a line is unclear, hide more, not less.
+- **User settings:** `editor.tokenColorCustomizations` belongs to the user. Change only the rules named in `TextMateRulesNames`, and read the user's own value, not the one merged with the workspace.
 - **Re-export pattern:** Both `src/models/index.ts` and `src/configuration/index.ts` re-export all members from their submodules.
 - **Status bar:** A left-aligned status bar item with an eye icon, bound to `toggleSecrets`.
 
@@ -122,7 +123,8 @@ Key test file: `src/test/suite/basic.test.ts` — verifies extension activation,
 3. **Add reader** in `src/configuration/read-configuration.ts` — use `readConfiguration<T>(Settings.YourSetting, defaultValue)`.
 4. **Add writer** (if needed) in `src/configuration/update-configuration.ts`.
 5. **Update `ISettings` interface** in `src/models/interfaces.ts`.
-6. **Update test setup/teardown** in `src/test/suite/lib/setup-teardown-test-suite.ts` to save/restore the new setting.
+6. **Add it to `capabilities.untrustedWorkspaces.restrictedConfigurations`** in `package.json`, so an untrusted folder can't change it. A test checks this.
+7. **Update test setup/teardown** in `src/test/suite/lib/setup-teardown-test-suite.ts` to save/restore the new setting.
 
 ## Documentation
 
