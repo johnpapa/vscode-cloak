@@ -3,22 +3,13 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { getHiddenParts, IHiddenPart } from '../../hidden-text';
+import { getHiddenParts } from '../../hidden-text';
 import { getHiddenPartsOf } from '../../files';
 import { Commands, getExtension, ISettings } from '../../models';
 import { updateFileKeys, updateFiles } from '../../configuration';
 import { executeCommand } from './lib/constants';
+import { show } from './lib/show';
 import { setupTestSuite, teardownTestSuite } from './lib/setup-teardown-test-suite';
-
-/** The text as it looks on screen: `*` is a hidden character. */
-function show(text: string, parts: IHiddenPart[]) {
-  const lines = text.split(/\r?\n/);
-  parts.forEach(({ line, start, end }) => {
-    lines[line] =
-      lines[line].slice(0, start) + '*'.repeat(end - start) + lines[line].slice(end);
-  });
-  return lines.join('\n');
-}
 
 const hide = (text: string, keys?: RegExp, hideComments = true) =>
   show(text, getHiddenParts(text.split('\n'), { keys, hideComments }));
@@ -51,12 +42,48 @@ suite('Values in other files', () => {
       ['end of an encoded value', 'bWFkZXVw==', '**********'],
       ['text with no name', 'made up', '*******'],
       ['XML', '<add key="a" value="b" />', '<add key=****************'],
+      ['XML text that ends in =', '<token>bWFkZXVw==</token>', '*************************'],
+      ['XML text before an attribute', '<a>made-up</a><b id="1"/>', '*************************'],
+      ['XML text from the line above', 'made-up</a><b id="1"/>', '**********************'],
+      ['connection string in XML', '<a>Server=x;Password=y</a>', '**************************'],
+      ['list item with a comment', '- made-up # note: old', '*********************'],
+      ['list item with // and =', '- made-up // a=b', '****************'],
+      ['encoded value with a comment', '- bWFkZXVw== # old', '******************'],
+      ['encoded value with a comma', '- bWFkZXVw=,', '************'],
+      ['encoded value with one = and a comment', '- bWFkZXVw= # old', '*****************'],
+      ['value with no clear name, several lines', 'a<b> = "x\nc: d\n"', '*********\n****\n*'],
+      ['value after a comment, several lines', 'a # b = "x\nc: d\n"', '**********\n****\n*'],
+      ['quoted name with < or #', '"a <b> # c": x', '"a <b> # c": *'],
+      ['name with a # in it', 'C# key: x', 'C# key: *'],
       ['comment', '# old: x', '********'],
       ['emoji', '"k": "🔑x"', '"k": *****'],
       ['nothing', '', ''],
     ];
     cases.forEach(([name, text, expected]) => {
       test(`hides: ${name}`, () => assert.strictEqual(hide(text), expected));
+    });
+
+    const notComments = [
+      '//registry.npmjs.org/:_authToken=made-up',
+      '//npm.example.com/:_password = "made-up"',
+      '//host:8080/a/:_authToken=made-up',
+      '--password=made-up',
+    ];
+    notComments.forEach((text) => {
+      test(`hides with hideComments off: ${text}`, () =>
+        assert.ok(!hide(text, undefined, false).includes('made-up')));
+    });
+
+    test('notes stay visible when hideComments is off', () => {
+      [
+        '// a note: x',
+        '//note = x',
+        '-- a note',
+        '; a=b',
+        '// see https://a.b/?c=d',
+        '//TODO:a=b',
+        '--a=b c',
+      ].forEach((text) => assert.strictEqual(hide(text, undefined, false), text));
     });
 
     test('comments stay visible when hideComments is off', () => {
@@ -74,6 +101,16 @@ suite('Values in other files', () => {
       ['several on one line', '{"a":1,"token":"x"}', '{"a":1,"token":****'],
       ['connection string', '"Db": "Server=x;Password=y"', '"Db": "Server=x;Password=**'],
       ['XML attribute', '<add key="Token" value="x" />', '<add key="Token" value=******'],
+      [
+        'XML value before its name',
+        '<add value="x" key="token" />',
+        '<add value=******************',
+      ],
+      [
+        'XML value over several lines after another one',
+        '<a id="1" token="x\nb=\nc" />',
+        '<a id=************\n**\n*****',
+      ],
       ['XML element', '<password>x</password>', '<password>************'],
       ['commented line', '# token: x', '# token: *'],
       ['everything inside', 'secrets:\n  a: x\nb: y', 'secrets:\n  ****\nb: y'],

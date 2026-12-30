@@ -20,7 +20,11 @@ export interface IHideOptions {
 // after it, so that `https://` isn't taken for a name.
 const namePattern =
   /^(?:"(?:\\.|[^"\\])*"\s*(?:=>|[:=])|'(?:\\.|[^'\\])*'\s*(?:=>|[:=])|[^\s"'`=:,{[(][^"'`=:]*(?:=>|=|:(?=\s|$|["'])))/;
-const commentPattern = /^\s*(?:#|\/\/|;|--(?!-))/;
+// The start of a comment, or XML text, can put a value in the name: `made-up # note: old`
+const unclearName = /^[^"'].*(?:\s(?:#|\/\/|;|--)|[<>](?!$|=$))|^[<>]/;
+const xmlName = /^<[^\s<>]+\s+[^\s<>]+\s*=$/;
+// Not `//registry.npmjs.org/:_authToken=` or `--password=made-up`, which hold values
+const commentPattern = /^\s*(?:#|\/\/(?!\S*\/:_?\w+\s*=)|;|--(?!-|[\w-]+=\S*\s*$))/;
 const onlyPunctuation = /^[\s{}[\](),;]*$/;
 const opensBlock = /[{[(]\s*$/;
 const quotePattern = /^(?:"""|'''|["'`])/;
@@ -86,14 +90,15 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
       return;
     }
 
-    const valueStart = options.keys ? findMatchingValue(text, options.keys) : findValue(text);
-    if (valueStart < 0) {
+    const found = options.keys ? findMatchingValue(text, options.keys) : findValue(text);
+    if (!found) {
       return;
     }
+    const { hideFrom, valueStart } = found;
     const value = text.slice(valueStart).trim();
     const isBlock = opensBlock.test(value);
-    if (!onlyPunctuation.test(value)) {
-      hide(line, valueStart);
+    if (!onlyPunctuation.test(text.slice(hideFrom))) {
+      hide(line, hideFrom);
     }
 
     // The value may go on below this line
@@ -115,30 +120,52 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
   return hidden;
 }
 
-/** Where the value starts when every value is hidden, or -1 if there is nothing to hide. */
-function findValue(text: string) {
+interface IFoundValue {
+  /** Where to start hiding. It can be before the value, when the line is unclear. */
+  hideFrom: number;
+  /** Where the value starts, to tell whether it goes on below. */
+  valueStart: number;
+}
+
+/** The value when every value is hidden, if there is one. */
+function findValue(text: string): IFoundValue | undefined {
   if (onlyPunctuation.test(text)) {
-    return -1;
+    return undefined;
   }
   const indent = getIndent(text);
   const name = namePattern.exec(text.slice(indent))?.[0];
   if (!name) {
-    return 0;
+    return { hideFrom: 0, valueStart: 0 };
   }
-  const end = indent + name.length;
-  // A line that ends in = can be the end of a long encoded value
-  return name.endsWith('=') && /^=*$/.test(text.slice(end).trim()) ? 0 : end;
+  const valueStart = indent + name.length;
+  const isUnclear =
+    (unclearName.test(name) && !xmlName.test(name)) ||
+    (name.endsWith('=') && endsEncodedValue(text, valueStart));
+  return { hideFrom: isUnclear ? 0 : valueStart, valueStart };
 }
 
-/** Where the value of the first matching name starts, or -1 if no name matches. */
-function findMatchingValue(text: string, keys: RegExp) {
+/** Whether a line that has `=` just before `from` can be the end of a long encoded value. */
+function endsEncodedValue(text: string, from: number) {
+  const rest = text.slice(from).trim();
+  return /^(?:[,;]|=+(?:[\s,;].*)?)?$/.test(rest) || (/^\s*- /.test(text) && /^#/.test(rest));
+}
+
+/** The value of the first name that matches, if there is one. */
+function findMatchingValue(text: string, keys: RegExp): IFoundValue | undefined {
   const match = keys.exec(text);
   if (!match) {
-    return -1;
+    return undefined;
   }
+  const isXml = /^\s*</.test(text);
   const from = match.index + match[0].length;
-  const separator = (/^\s*</.test(text) ? /[=:>]/ : /=>|[=:]/).exec(text.slice(from));
-  return separator ? from + separator.index + separator[0].length : -1;
+  const separator = (isXml ? /[=:>]/ : /=>|[=:]/).exec(text.slice(from));
+  const valueStart = separator ? from + separator.index + separator[0].length : -1;
+  // In XML the value can come first: `<add value="made-up" key="password" />`
+  const earlier = isXml && /=\s*(?:"[^"]*"|'[^']*')/.exec(text.slice(0, match.index));
+  if (earlier) {
+    return { hideFrom: earlier.index + 1, valueStart: Math.max(valueStart, earlier.index + 1) };
+  }
+  return separator ? { hideFrom: valueStart, valueStart } : undefined;
 }
 
 function findQuote(text: string, quote: string, from: number) {

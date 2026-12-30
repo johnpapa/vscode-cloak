@@ -2,6 +2,17 @@
 
 All notable changes to the "vscode-cloak" extension will be documented in this file.
 
+## Unreleased
+
+- Fixed `Cloak: Hide Secrets` and `Cloak: Show Secrets` deleting your other colors in `editor.tokenColorCustomizations`. Colors deleted by an earlier version don't come back. ([#157](https://github.com/johnpapa/vscode-cloak/issues/157))
+- Fixed secrets staying visible in a workspace that has its own `textMateRules`. ([#158](https://github.com/johnpapa/vscode-cloak/issues/158))
+- Fixed parts of `.env` values staying visible: lines that end in `=` in a value over several lines, brackets, and selected text in high contrast themes. ([#159](https://github.com/johnpapa/vscode-cloak/issues/159))
+- Fixed files in `cloak.files` staying visible in Restricted Mode. ([#160](https://github.com/johnpapa/vscode-cloak/issues/160))
+- Fixed values in listed files that were taken for names, such as XML text that ends in `=` and list items with a comment after them. ([#161](https://github.com/johnpapa/vscode-cloak/issues/161))
+- Changed the eye in the status bar: it is closed while secrets are hidden. ([#162](https://github.com/johnpapa/vscode-cloak/issues/162))
+- Changed `cloak.files` in a workspace to add to your own list, not replace it. ([#162](https://github.com/johnpapa/vscode-cloak/issues/162))
+- Turned off word suggestions in `.env` files, because they showed hidden values. To turn them back on, set `editor.wordBasedSuggestions` for `[dotenv]`. ([#162](https://github.com/johnpapa/vscode-cloak/issues/162))
+
 ## 0.6.0 - 2026-12-28
 
 - Added `cloak.files`, to hide values in files other than `.env`. It starts with `local.settings.json`, so `Cloak: Hide Secrets` now hides the values there too. ([#18](https://github.com/johnpapa/vscode-cloak/issues/18))

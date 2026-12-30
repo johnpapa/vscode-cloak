@@ -32,7 +32,25 @@
     "ui"
   ],
   "main": "./dist/extension",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Cloak hides secrets here too. The folder's own Cloak settings are ignored until you trust it.",
+      "restrictedConfigurations": [
+        "cloak.environmentComments",
+        "cloak.environmentKeys",
+        "cloak.fileKeys",
+        "cloak.files",
+        "cloak.hideComments"
+      ]
+    }
+  },
   "contributes": {
+    "configurationDefaults": {
+      "[dotenv]": {
+        "editor.wordBasedSuggestions": "off"
+      }
+    },
     "commands": [
       {
         "command": "cloak.restoreDefaultScopes",
