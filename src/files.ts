@@ -10,8 +10,9 @@ import {
 } from './configuration';
 import { refreshHiddenSecrets } from './commands';
 import { getHiddenEnvParts } from './env-text';
-import { getHiddenParts, IHiddenPart } from './hidden-text';
+import { getHiddenConfParts, getHiddenParts, IHiddenPart, IHideOptions } from './hidden-text';
 import { Logger } from './logging';
+import { getHiddenMarkdownParts } from './markdown-text';
 import { extensionShortName, Sections, Settings } from './models';
 import { updateStatusBar } from './statusbar';
 import { runWithLimit } from './time-limit';
@@ -36,6 +37,10 @@ const envFiles: vscode.DocumentSelector = [
 ];
 // `.env-cmdrc.json` or `.env_loader.py`
 const envCode = /\/\.env[-_][^/]*\.(?:json|jsonc|[cm]?[jt]s|py|rb|php|md)$/i;
+const notes = /\.(?:md|mdx|markdown|txt|text|rst|adoc)$|\/readme$/i;
+// `passwords.txt` can hold nothing but values
+const secretNotes =
+  /(?:^|[^a-z])(?:secret|password|passwd|credential|token|key|login)s?(?:[^a-z][^/]*)?\.te?xt$/i;
 // Files where patterns such as `(\w+\s?)+$` took too long, which would leave the file visible
 const slowKeys = new WeakMap<vscode.TextDocument, string>();
 let hiddenDecoration: vscode.TextEditorDecorationType | undefined;
@@ -124,8 +129,9 @@ export function getHiddenPartsOf(document: vscode.TextDocument): IHiddenPart[] {
   const id = String(keys);
   if (keys && slowKeys.get(document) !== id) {
     const length = lines.reduce((sum, line) => sum + line.length, 0);
+    const getParts = getReader(document.uri.path);
     const parts = runWithLimit(
-      () => keys.flatMap((pattern) => getHiddenParts(lines, { keys: pattern, hideComments })),
+      () => keys.flatMap((pattern) => getParts(lines, { keys: pattern, hideComments })),
       Math.round(1000 + length / 500),
     );
     if (parts) {
@@ -138,6 +144,20 @@ export function getHiddenPartsOf(document: vscode.TextDocument): IHiddenPart[] {
   }
   // A comment can hold a value that the patterns would hide
   return getHiddenParts(lines, { hideComments: hideComments || !!keys });
+}
+
+/** How to read a file: most of a README is text, and in `nginx.conf` every line stands alone. */
+function getReader(path: string) {
+  const isNotes = notes.test(path) && !secretNotes.test(path);
+  return (lines: string[], options: IHideOptions & { keys: RegExp }): IHiddenPart[] => {
+    if (isNotes) {
+      return getHiddenMarkdownParts(lines, options.keys);
+    }
+    if (!/\.conf$/i.test(path)) {
+      return getHiddenParts(lines, options);
+    }
+    return getHiddenConfParts(lines, options);
+  };
 }
 
 /**

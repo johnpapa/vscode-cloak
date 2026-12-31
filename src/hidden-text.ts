@@ -3,6 +3,7 @@
  * When a line is unclear, it hides more rather than less.
  */
 
+import { findTokens, joinParts } from './find-tokens';
 import { findQuote } from './find-quote';
 import {
   findMatchingValue,
@@ -25,6 +26,11 @@ export interface IHideOptions {
   hideComments: boolean;
   /** Leave lines without a clear name visible, such as notes, unless a name that matches is near. */
   showUnclear?: boolean;
+  /**
+   * Every line stands alone, as in code and in `listen 80;`. Only a name without a value goes on
+   * below it.
+   */
+  eachLine?: boolean;
   /** How many comment marks were taken off, as in `# # password: made-up`. */
   depth?: number;
 }
@@ -58,6 +64,7 @@ const onlyPunctuation = /^[\s{}[\](),;]*$/;
 const opensPlainBlock = /^(?:[[(]|[|>][+-]?\d?[+-]?)?$/;
 // A line of a certificate or an encrypted value
 const encodedLine = /^\s*(?=\S*\d)[\w+/=]{16,}\s*$/;
+const startOfFunction = /^[^"'`=]*\([^"'`=]*\)\s*(?:=>|->[^"'`=]*)?\s*[{:]\s*$/;
 const opensBlock = /[{[(]\s*$/;
 // A bracket at the end that isn't the last character of a password, or a list that goes on below
 const opensBrackets = /(?:^|[\s{[(])[{[]$|^\($|^[{[(].*,$|(?:^|[\s.])[a-z_]\w*\($/i;
@@ -75,6 +82,15 @@ const heredocPattern = /<<[-~<]?\s*["']?([A-Za-z_]\w*)/;
 // comments that end on the same line
 const asidePattern =
   /^\s*(?:\/\*.*\*\/|<!--.*-->|(?:\{\{(?:(?!\}\}).)*\}\}\s*)+|\{%(?:(?!%\}).)*%\}|<%(?:(?!%>).)*%>)\s*$/;
+
+/** For `nginx.conf` and other files with lines such as `listen 80;`, where a name needs no `:`. */
+export function getHiddenConfParts(lines: string[], options: IHideOptions): IHiddenPart[] {
+  const tokens = lines.flatMap((text, line) =>
+    findTokens(text).map(([start, end]) => ({ line, start, end })),
+  );
+  const parts = getHiddenParts(lines, { ...options, showUnclear: true, eachLine: true });
+  return joinParts([...parts, ...tokens]);
+}
 
 export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenPart[] {
   const { keys } = options;
@@ -96,6 +112,7 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
   let expectsBracket = false;
   let hasPlainList = false; // The name above doesn't match, and its list goes on below
   let plainBlockAt = -1; // The column of `run: |` or `list:`, a clear name that doesn't match
+  let blockHasText = false; // Below the name that matches
   let plainValueAt = -1; // The column of `region: east`, so deeper text can belong to a line above
   let mayGoOn = false; // Until a line that is clearly about something else
   let namedAt = -1; // The column of `name: API_KEY`, with `value: made-up` on a later line
@@ -268,7 +285,9 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
     if (labelIsAbove) {
       hide(line, 0);
     }
-    labelIsAbove = label.test(text) && (!keys || hasMatch(text, keys));
+    labelIsAbove =
+      label.test(text) &&
+      (!keys || (hasMatch(text, keys) && !(options.eachLine && findMatchingValue(text, keys))));
     const above = previous;
     previous = text;
     if (heredocEnd) {
@@ -322,6 +341,10 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
         }
         return;
       }
+      if (options.eachLine) {
+        mayGoOn = false; // The block ends here
+        hideDeeperThan = -1;
+      }
       if (!onlyPunctuation.test(text)) {
         hide(line, 0);
       }
@@ -354,6 +377,7 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
 
     if (hideDeeperThan >= 0 && (countListMarks ? indent : listMark) > hideDeeperThan) {
       hide(line, 0);
+      blockHasText = true;
       if (keys && !isComment) {
         follow(text, line);
       }
@@ -381,7 +405,7 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
         // Right below `password:`, this can be a value that starts with `#`
         hide(line, mayGoOn && /^\s*(?:#|\/\/|;)[^\s#/;]/.test(text) ? 0 : start);
       }
-      mayGoOn ||= isComment && hasMatch(text, keys); // `## Password`, with its value below it
+      mayGoOn ||= isComment && hasMatch(text, keys) && (!options.eachLine || isLabel(text)); // `## Password`, with its value below it
       previous = above;
       return;
     }
@@ -410,8 +434,15 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
         if (mayGoOn) {
           follow(text, line);
         }
-        if (mayGoOn || !(options.showUnclear || isInPlainList)) {
+        if (options.eachLine && mayGoOn && blockHasText) {
+          mayGoOn = false;
+          staysInBlock = false;
+        } else if (mayGoOn || !(options.showUnclear || isInPlainList)) {
           hide(line, 0);
+          if (options.eachLine) {
+            mayGoOn = hasMatch(text, keys); // The value was on this line
+            staysInBlock = false;
+          }
         }
       }
     }
@@ -432,6 +463,9 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
       const isInList = /[[{(,:]\s*$/.test(above) && (listMark > 0 || /^["']/.test(heading));
       headingIndent = isInList ? -1 : listMark;
     }
+    if (options.eachLine && startOfFunction.test(text)) {
+      return; // `function getToken(id) {`
+    }
     let found = keys ? findMatchingValue(text, keys) : findValue(text);
     if (keys) {
       const { name, value } = splitLine(text);
@@ -439,7 +473,8 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
         namedAt = -1;
       }
       if (hasMatch(text, keys)) {
-        mayGoOn = true;
+        mayGoOn = !options.eachLine || (!found && isLabel(text));
+        blockHasText = false;
       }
       if (hidesNextTag) {
         hide(line, 0);
@@ -488,6 +523,9 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
 
     // The value may go on below this line
     const value = text.slice(keys ? skipQuoted(text, valueStart) : valueStart).trim();
+    if (options.eachLine && (!value || opensPlainBlock.test(value) || opensBlock.test(value))) {
+      mayGoOn = true;
+    }
     const isWholeTag = /^\s*<.*<\/[^<>]*>\s*$/.test(text);
     const quote = isWholeTag ? '' : getOpenQuote(value);
     const heredoc = getHeredoc(value, line);
@@ -500,7 +538,7 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
       heredocEnd = heredoc;
     } else if (value.endsWith('\\')) {
       continues = true;
-    } else if (keys || (value && !opensBlock.test(value))) {
+    } else if (options.eachLine ? mayGoOn : keys || (value && !opensBlock.test(value))) {
       // Text without a name can go on right below its list mark
       countListMarks = valueStart > 0;
       const column = countListMarks ? indent : listMark;
@@ -607,6 +645,11 @@ function splitLine(text: string) {
 /** Whether a line has its own name, or can't hold a value at all. */
 function isOtherLine(text: string) {
   return onlyPunctuation.test(text) || otherLine.test(text) || findValue(text)!.hideFrom > 0;
+}
+
+/** Whether a line can only be the name for the value below it. */
+function isLabel(text: string) {
+  return /:\s*$/.test(text) || text.trim().split(/\s+/).length <= 3;
 }
 
 /** Whether a line that has `=` just before `from` can be the end of a long encoded value. */

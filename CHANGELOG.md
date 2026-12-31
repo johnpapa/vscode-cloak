@@ -4,7 +4,7 @@ All notable changes to the "vscode-cloak" extension will be documented in this f
 
 ## Unreleased
 
-- Changed how Cloak reads the files in `cloak.files`: a line stays visible only when it has a clear name, and every other line is hidden. More ordinary text is hidden than before. See [Lines that aren't clear](https://github.com/johnpapa/vscode-cloak#lines-that-arent-clear). ([#173](https://github.com/johnpapa/vscode-cloak/issues/173))
+- Changed how Cloak reads the files in `cloak.files` when `cloak.fileKeys` is set: a line stays visible only when it has a clear name, and most other lines are hidden. More ordinary text is hidden than before. Markdown, text and `.conf` files stay readable. See [Lines that aren't clear](https://github.com/johnpapa/vscode-cloak#lines-that-arent-clear). ([#173](https://github.com/johnpapa/vscode-cloak/issues/173))
 - Fixed values that stayed visible with `cloak.fileKeys`, such as `define('DB_PASSWORD', 'made-up')`, private keys, text over several lines, a value on the line below its name, and comments. ([#173](https://github.com/johnpapa/vscode-cloak/issues/173))
 - Fixed `cloak.files` and `cloak.fileKeys` being ignored when they are typed another way, such as `"secrets.yaml"` without a list, `~/.aws/credentials`, a folder, `password, token` or `/password/i`. ([#174](https://github.com/johnpapa/vscode-cloak/issues/174))
 - Fixed `cloak.files` and `cloak.fileKeys` in the settings of one folder in a workspace with several. When you and a workspace both set `cloak.fileKeys`, both now count. ([#175](https://github.com/johnpapa/vscode-cloak/issues/175))

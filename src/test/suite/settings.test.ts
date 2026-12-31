@@ -245,6 +245,20 @@ suite('Settings', () => {
     assert.strictEqual(await look('a.yaml', '# password: ZQ\nregion: east'), before);
   });
 
+  test('a README is hidden only when it is in cloak.files', async () => {
+    const text = 'Run it first.\npassword: ZQ';
+    await updateFiles(['mine.yaml']);
+    await updateFileKeys('password');
+    await executeCommand(Commands.hideSecrets);
+    assert.strictEqual(await look('README.md', text), text);
+    await updateFiles(['*.md', '*.txt', '*.conf']);
+    const hidden = 'Run it first.\npassword: *';
+    assert.strictEqual(await look('README.md', text), hidden);
+    assert.strictEqual(await look('notes.txt', text), hidden);
+    assert.strictEqual(await look('app.conf', text), hidden);
+    assert.strictEqual(await look('passwords.txt', text), '*\npassword: *');
+  });
+
   test('a file set to Dotenv is hidden, whatever its name', async () => {
     const file = path.join(folder, '.env-local.json');
     fs.writeFileSync(file, 'API_KEY=ZQ');

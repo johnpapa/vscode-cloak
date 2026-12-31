@@ -129,7 +129,26 @@ When Cloak can't tell the name on a line from its value, it hides the whole line
 - Comments. To see them, turn off `cloak.hideComments`
 - JSON with everything on one line
 
-A file of notes loses almost all of its text. To keep such a file visible, take it off `cloak.files`.
+The next section covers Markdown, text and `.conf` files, which show much more. To keep any other file visible, take it off `cloak.files`.
+
+### Markdown, text and .conf files
+
+These files are mostly text to read, so with `cloak.fileKeys` they stay readable. Cloak hides only what belongs to a matching name, and what looks like a token:
+
+| Hidden                                                        | Example                                         |
+| ------------------------------------------------------------- | ----------------------------------------------- |
+| The rest of the line after a matching name and a `:`          | `password: made-up`                             |
+| A value right after a matching word                           | `` the password is `made-up` ``, `token abc123` |
+| The cell next to a matching name in a table, or in its column | `\| password \| made-up \|`                     |
+| Short lines and values below a matching heading               | `## Passwords`, then `- made-up`                |
+| Matching names in a block of code                             | `export API_TOKEN=made-up`                      |
+| Tokens of well-known services, and long random text           | `ghp_...`                                       |
+
+**Cloak can miss a secret in these files.** It can't tell a password from any other word in a sentence such as "log in as sam with made-up", or on a line of its own with no matching name near it. In a `.conf` file it misses a value whose name doesn't match, such as `user sam made-up`. If a file has secrets like that, leave `cloak.fileKeys` empty or don't open the file while you share.
+
+This covers `.md`, `.mdx`, `.markdown`, `.txt`, `.text`, `.rst`, `.adoc` and `.conf`. A text file named for its secrets, such as `passwords.txt`, follows the stricter rule above. In Markdown and text files, comments stay visible unless they have a matching name.
+
+Cloak never changes a file that isn't in `cloak.files`, so your READMEs stay as they are unless you list them.
 
 ### What Cloak can't hide
 
