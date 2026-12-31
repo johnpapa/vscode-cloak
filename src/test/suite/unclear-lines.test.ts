@@ -277,6 +277,101 @@ VV: x
 
 // Names and values on different lines, and blocks around lines that aren't clear
 const severalLines = `
+apiVersion: v1
+data:
+  dsn: ZQ
+  username: ZQ
+kind: Secret
+metadata:
+  creationTimestamp: "VV"
+  name: shop
+type: VV
+~~
+{
+    "apiVersion": "v1",
+    "data": {
+        "dsn": "ZQ"
+    },
+    "kind": "Secret",
+    "metadata": {
+        "name": "VV"
+    }
+}
+~~
+kind: ConfigMap
+data:
+  a: VV
+---
+data:
+  a: ZQ
+kind: Secret
+---
+data:
+  a: VV
+kind: ConfigMap
+~~
+items:
+- data:
+    a: VV
+  kind: ConfigMap
+- data:
+    a: ZQ
+  kind: Secret
+~~
+secrets:
+  mail: ZQ
+#  stripe: ZQ
+  slack: ZQ
+# other: ZQ
+  last: ZQ
+#  old: ZQ
+region: VV
+~~
+env:
+  - name: DB_PASSWORD
+    # value: ZQ
+    #value: ZQ
+    value: ZQ
+  - name: region
+    value: VV
+~~
+{
+  "name": "DB_PASSWORD",
+  // "value": "ZQ",
+  "value": "ZQ"
+}
+~~
+variable "region" {
+  region = "us-east-1
+}
+variable "db_password" {
+  default = "ZQ"
+}
+~~
+[
+  {
+    "name": "host",
+    "value": "db
+  },
+  {
+    "name": "DB_PASSWORD",
+    "value": "ZQ"
+  }
+]
+~~
+const secrets = { // dev only
+a: 'ZQ',
+b: 'ZQ',
+};
+const c = 'VV';
+~~
+[tox]
+envlist =
+    VV
+    VV
+deps =
+    VV
+~~
 [
   {
     "ParameterKey": "DBPassword",
@@ -595,6 +690,17 @@ suite('Unclear lines', () => {
   [...split(onlyMatchingNames), ...split(severalLines)].forEach((text) => {
     test(`with cloak.fileKeys: ${JSON.stringify(text).slice(0, 60)}`, () =>
       check(text, getHiddenParts(text.split('\n'), { keys, hideComments: true })));
+  });
+  [';', '//', '# ', '-- '].forEach((mark) => {
+    test(`thousands of comment marks: ${mark}`, () => {
+      const lines = [mark.repeat(8000), 'password: ZQ'];
+      check(
+        lines[1],
+        getHiddenParts(lines, { keys, hideComments: true })
+          .slice(-1)
+          .map((part) => ({ ...part, line: 0 })),
+      );
+    });
   });
   split(everyValue).forEach((text) => {
     test(`every value: ${JSON.stringify(text).slice(0, 60)}`, () =>

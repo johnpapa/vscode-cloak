@@ -25,6 +25,8 @@ export interface IHideOptions {
   hideComments: boolean;
   /** Leave lines without a clear name visible, such as notes, unless a name that matches is near. */
   showUnclear?: boolean;
+  /** How many comment marks were taken off, as in `# # password: made-up`. */
+  depth?: number;
 }
 
 // `"name":`, `name: ` or `name =`. A colon after a name without quotes needs a space or a quote
@@ -42,6 +44,7 @@ const connectionString = /^[^;=:"']*=[^;=]*;\s*[\w ]+=/;
 const xmlName = /^<[^\s<>]+\s+[^\s<>]+\s*=$/;
 // Not `//registry.npmjs.org/:_authToken=` or `--password`, which hold values
 const commentPattern = /^\s*(#(?!#*(?:define\s|vso\[))#*|\/\/(?!\S*\/:_?\w+\s*=)|;|--(?=\s|$))/;
+const allCommentMarks = /^(?:\s*(?:#|\/\/|;|--(?=\s|$)))*/;
 // A line with only words, which isn't a clear name such as `password:`
 const label = /^\s*[a-z][\w.-]*(?:(?: [\w.()-]+){0,4}\s*|(?: [\w.()-]+){1,4}\s*[:?])$/i;
 // One word or text in quotes, such as `- east` or `"east",`
@@ -50,7 +53,7 @@ const listItem = /^\s*(?:- +)?(?:"[^"]*"|'[^']*'|[\w./@+-]+)\s*,?\s*$/;
 // `"ParameterValue": "made-up"`
 const nameOfName = /(?:name|key|id|label|variable|parameter)$/i;
 const nameOfValue =
-  /(?:value|result|val|default|example|string|text|content|data|current|initial)s?$/i;
+  /(?:value|result|val|default|example|string|text|content|data|current|initial)s?$(?<!metadata)/i;
 const onlyPunctuation = /^[\s{}[\](),;]*$/;
 const opensBlock = /[{[(]\s*$/;
 // A bracket at the end that isn't the last character of a password, or a list that goes on below
@@ -105,6 +108,11 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
     const found = findValue(text);
     if (heading && matchesHeading(heading, keys)) {
       headingIndent = text.search(/\S/);
+    } else if (/\w[^:=]*\{$/.test(text.trimEnd()) && hasMatch(text, keys)) {
+      hideDeeperThan = getIndent(text); // `variable "db_password" {`
+      countListMarks = true;
+      mayGoOn = true;
+      brackets.push('}');
     } else if (found?.hideFrom && /^[[{(|>]?$/.test(text.slice(found.valueStart).trim())) {
       if (hasMatch(text.slice(0, found.valueStart), keys)) {
         hideDeeperThan = getIndent(text);
@@ -112,6 +120,9 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
         mayGoOn = true;
         scanBrackets(text.slice(found.valueStart), brackets);
       }
+    } else if (hasMatch(splitLine(text).value, keys)) {
+      namedAt = text.search(/\S/);
+      namedBy = splitLine(text).name;
     }
   };
   /** Looks for a value that goes on below, in a line that is hidden along with its name. */
@@ -200,19 +211,45 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
 
   const commentStarts = new Map<number, number>();
   let commentsReadTo = -1;
+  let isInBlock = false;
   /** Reads comments that follow each other as text of their own: `# token:` and `#   made-up`. */
   const readComments = (from: number) => {
     const inside: string[] = [];
     const marks: number[] = [];
+    const depth = (options.depth ?? 0) + 1;
+    const pattern = depth < 4 ? commentPattern : allCommentMarks;
     for (let i = from; i < lines.length && commentPattern.test(lines[i]); i++) {
-      marks.push(commentPattern.exec(lines[i])![0].length);
+      marks.push(pattern.exec(lines[i])![0].length);
       inside.push(lines[i].slice(marks[i - from]));
     }
-    getHiddenParts(inside, { ...options, showUnclear: !options.hideComments }).forEach((part) =>
-      commentStarts.set(from + part.line, part.start + marks[part.line]),
+    getHiddenParts(inside, { ...options, depth, showUnclear: !options.hideComments }).forEach(
+      (part) => commentStarts.set(from + part.line, part.start + marks[part.line]),
     );
     commentsReadTo = from + inside.length - 1;
+    // Comments at the start of a line can stand in the middle of a block
+    let next = commentsReadTo + 1;
+    while (next < lines.length && (!lines[next].trim() || commentPattern.test(lines[next]))) {
+      next++;
+    }
+    isInBlock =
+      hideDeeperThan >= 0 && next < lines.length && getIndent(lines[next]) > hideDeeperThan;
   };
+
+  const getCommentStart = (text: string, line: number) => {
+    const mark = commentPattern.exec(text)![0];
+    const inside = text.slice(mark.length);
+    // Where the line began before an editor put `#` in front of it
+    const before = mark.length - mark.trimStart().length + inside.search(/\S|$/);
+    if (isInBlock || (hideDeeperThan >= 0 && before > Math.max(hideDeeperThan, 1))) {
+      return mark.length;
+    }
+    const start = commentStarts.get(line);
+    // `# value: made-up`, below `name: API_KEY`
+    return namedAt >= 0 && nameOfValue.test(splitLine(inside).name)
+      ? Math.min(start ?? text.length, mark.length + findValue(inside)!.hideFrom)
+      : start;
+  };
+  const secretData = keys ? getSecretData(lines, keys) : new Set<number>();
 
   lines.forEach((text, line) => {
     if (!text.trim()) {
@@ -328,7 +365,7 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
       }
       const isNote = options.hideComments && /^\s*(?:\/\*|<!--)/.test(text);
       const asideStart = isNote ? 0 : findMatchingValue(text, keys)?.hideFrom;
-      const start = isComment ? commentStarts.get(line) : asideStart;
+      const start = isComment ? getCommentStart(text, line) : asideStart;
       if (start !== undefined) {
         // Right below `password:`, this can be a value that starts with `#`
         hide(line, mayGoOn && /^\s*(?:#|\/\/|;)[^\s#/;]/.test(text) ? 0 : start);
@@ -377,7 +414,7 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
     let found = keys ? findMatchingValue(text, keys) : findValue(text);
     if (keys) {
       const { name, value } = splitLine(text);
-      if (listMark < namedAt || (listMark === namedAt && /^\s*- /.test(text))) {
+      if (listMark < namedAt || (listMark === namedAt && /^\s*(?:- |---)/.test(text))) {
         namedAt = -1;
       }
       if (hasMatch(text, keys)) {
@@ -386,7 +423,7 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
       if (hidesNextTag) {
         hide(line, 0);
         found = { hideFrom: 0, valueStart: text.indexOf('>') + 1 };
-      } else if (namedAt >= 0 && nameOfValue.test(name)) {
+      } else if ((namedAt >= 0 && nameOfValue.test(name)) || secretData.has(line)) {
         found = findValue(text);
         mayGoOn = true;
       } else if (hasMatch(value, keys)) {
@@ -454,7 +491,7 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
     if (/^\s*</.test(text)) {
       const tag = getOpenTag(text, valueStart);
       openTag = tag && lastLines().tag.get(tag.name)! > line ? tag : undefined;
-    } else if (opensBrackets.test(value)) {
+    } else if (opensBrackets.test(value.replace(/\s(?:#|\/\/).*$/, ''))) {
       scanBrackets(value, brackets);
     } else {
       expectsBracket = !/[;,]$/.test(value); // `class Secrets`, with `{` on the next line
@@ -468,6 +505,35 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
       end: lines[line].trimEnd().length,
     }))
     .filter(({ start, end }) => start < end);
+}
+
+/**
+ * The lines with `data:` and `stringData:` of a Kubernetes Secret. `kubectl get -o yaml` writes
+ * them before `kind: Secret`.
+ */
+function getSecretData(lines: string[], keys: RegExp) {
+  const found = new Set<number>();
+  lines.forEach((text, line) => {
+    const kind = /^[\s-]*"?kind"?\s*:\s*(.*)$/.exec(text);
+    if (!kind || !/secret/i.test(kind[1]) || !hasMatch(kind[1], keys)) {
+      return;
+    }
+    const indent = getIndent(text);
+    for (let i = line; i > 0 && !/^\s*- /.test(lines[i]);) {
+      i--;
+      if (/^---/.test(lines[i]) || (lines[i].trim() && getIndent(lines[i]) < indent)) {
+        return;
+      }
+      if (getIndent(lines[i]) === indent) {
+        if (/^[\s-]*"?(?:data|stringData)"?\s*:/.test(lines[i])) {
+          found.add(i);
+        } else if (/^\s*- /.test(lines[i])) {
+          return;
+        }
+      }
+    }
+  });
+  return found;
 }
 
 /** The value when every value is hidden, if there is one. */
@@ -486,7 +552,7 @@ function findValue(text: string): IFoundValue | undefined {
     (!/^["']/.test(name) &&
       (unclearName.test(name) || !clearName.test(name)) &&
       !xmlName.test(name)) ||
-    (name.endsWith('=') && endsEncodedValue(text, valueStart));
+    (/[^\s]=$/.test(name) && endsEncodedValue(text, valueStart));
   return { hideFrom: isUnclear ? 0 : valueStart, valueStart };
 }
 

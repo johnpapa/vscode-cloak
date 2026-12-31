@@ -185,6 +185,9 @@ const writers: Record<string, Writer> = {
         () => `${pair.name}:\n{{- if .Values.a }} # note\n  a: ${markIf(pair, plain)}\n{{- end }}`,
         () => `a:\n  ${pair.name}: ${markIf(pair, plain)} # note`,
         () => `# ${pair.name}: ${markIf(pair, plain)}`,
+        () => `${pair.name}:\n  a: b\n#  c: ${markIf(pair, plain)}\n  d: e`,
+        () =>
+          `- name: ${pair.name}\n  # value: ${markIf(pair, plain)}\n  value: ${markIf(pair, plain)}`,
       ])();
     }),
   INI: (pairs, { pick }) => {
