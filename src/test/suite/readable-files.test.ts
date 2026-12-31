@@ -101,6 +101,135 @@ password: «made-up»
 ---
 
 Hello there.
+~~
+The deploy key:
+
+«-----BEGIN PRIVATE KEY-----»
+«MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC7VJTUt9Us8cKj»
+«MzEfYyjiWA4R4/M2bS1GB4t7NXp98C3SC6dVMvDuictGeurT8jNbvJZHtCSuYEvu»
+«-----END PRIVATE KEY-----»
+
+Restart the app after that.
+~~
+«-----BEGIN PRIVATE KEY-----»
+«MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC7VJTUt9Us8cKj»
+Restart the app after that.
+~~
+Password for the staging admin account: «hunter»
+The password for the admin user is: «hunter»
+Admin password = «hunter»
+Set the value of DB_PASSWORD = «hunter» in the file
+Password:«hunter»
+<b>Password:</b> «hunter»
+The password for sam.smith: «hunter»
+There are three ways to change the password that you use: by mail, by phone or here.
+~~
+password=«ab&cd»
+(password=«ab)cd»
+API_KEY=«ab'cd»
+Use postgres://sam:«p@ss»@db.example/shop here.
+Open http://localhost:3000/@sam or https://a.example/a/b/c now.
+~~
+| Password | User |
+| -------- | ---- |
+| «hunter» | sam |
+~~
+| Password | «hunter» |
+| -------- | -------- |
+~~
+| Token | Default | Description |
+| ----- | ------- | ----------- |
+| color | blue | The color of the page |
+~~
+| Credential | Test user | Admin user |
+| ---------- | --------- | ---------- |
+| Password | «hunter» | «swordfish» |
+~~
+## Passwords
+
+| Site | Login |
+| ---- | ----- |
+| mail | «hunter» |
+| bank | «swordfish» |
+~~
+## API keys and shared tokens
+
+- mail: «hunter»
+
+## How to rotate a token
+
+- mail: hunter
+~~
+## Passwords
+
+\`\`\`
+«sam hunter»
+«bob swordfish»
+\`\`\`
+
+\`\`\`
+npm install
+\`\`\`
+~~
+Password:
+«correct horse battery staple»
+~~
+Password:
+
+\`\`\`
+«correct horse battery staple»
+\`\`\`
+~~
+- Password
+  «- hunter»
+- Region
+  - east
+~~
+AWS secret token
+«wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY»
+~~
+\`\`\`js
+class TokenStore {
+  save() {
+    go();
+  }
+}
+\`\`\`
+
+\`\`\`bash
+npm run token
+npm run build
+\`\`\`
+
+\`\`\`
+API token
+«made-up»
+\`\`\`
+`;
+
+// A pattern with `key` matches ordinary words too
+const markdownWithKey = `
+## Key features
+
+- Fast
+- Dark mode: built in
+
+### Install
+
+- Windows
+~~
+## Keyboard shortcuts
+
+| Keyboard shortcut | Action |
+| ----------------- | ------ |
+| Ctrl+S | Save |
+~~
+| Key | Description |
+| --- | ----------- |
+| region | Where it runs |
+~~
+Key: «made-up»
+keyboard and access key: «made-up»
 `;
 
 const conf = `
@@ -149,6 +278,10 @@ secret «"db" {»
 }
 listen 80;
 ~~
+include tokens.conf
+listen 80;
+root /srv;
+~~
 start with ghp_abc and «ghp_abcdefghijklmnopqrstuvwxyz0123456789»
 `;
 
@@ -179,6 +312,13 @@ suite('Files that stay readable', () => {
       test(`Markdown: ${JSON.stringify(text).slice(0, 60)}`, () =>
         check(text, (lines) => getHiddenMarkdownParts(lines, keys)));
     });
+  markdownWithKey
+    .trim()
+    .split('\n~~\n')
+    .forEach((text) => {
+      test(`Markdown with key: ${JSON.stringify(text).slice(0, 60)}`, () =>
+        check(text, (lines) => getHiddenMarkdownParts(lines, /password|token|secret|key/i)));
+    });
   conf
     .trim()
     .split('\n~~\n')
@@ -186,14 +326,30 @@ suite('Files that stay readable', () => {
       test(`.conf: ${JSON.stringify(text).slice(0, 60)}`, () =>
         check(text, (lines) => getHiddenConfParts(lines, { keys, hideComments: true })));
     });
-  ['a'.repeat(100000), 'a b '.repeat(30000), '`a` '.repeat(30000), 'token '.repeat(20000)].forEach(
-    (text) => {
-      test(`stays fast: ${text.slice(0, 10)}`, () => {
-        const start = Date.now();
-        getHiddenMarkdownParts([text], keys);
-        const time = Date.now() - start;
-        assert.ok(time < 1000, `${time} ms`);
-      });
-    },
-  );
+  [
+    'a'.repeat(100000),
+    'a b '.repeat(30000),
+    '`a` '.repeat(30000),
+    'token '.repeat(20000),
+    'x: '.repeat(60000) + 'token',
+    '"id": 0, "name": "item", '.repeat(8000) + '"token": 1',
+    'token' + ' '.repeat(50000) + 'x',
+    '| password '.repeat(15000),
+  ].forEach((text) => {
+    test(`stays fast: ${text.slice(0, 10)}`, () => {
+      const start = Date.now();
+      getHiddenMarkdownParts(
+        ['| a | b |', '| - | - |', text, `token ${text.slice(0, 4900)}`],
+        keys,
+      );
+      const time = Date.now() - start;
+      assert.ok(time < 1000, `${time} ms`);
+    });
+  });
+  test('hides a very long line with a name that matches', () => {
+    const text = 'x: '.repeat(3000) + 'token: made-up';
+    assert.deepStrictEqual(getHiddenMarkdownParts(['Hello there.', text], keys), [
+      { line: 1, start: 0, end: text.length },
+    ]);
+  });
 });

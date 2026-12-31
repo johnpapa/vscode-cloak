@@ -142,9 +142,9 @@ These files are mostly text to read, so with `cloak.fileKeys` they stay readable
 | The cell next to a matching name in a table, or in its column | `\| password \| made-up \|`                     |
 | Short lines and values below a matching heading               | `## Passwords`, then `- made-up`                |
 | Matching names in a block of code                             | `export API_TOKEN=made-up`                      |
-| Tokens of well-known services, and long random text           | `ghp_...`                                       |
+| Private keys, tokens of known services and long random text   | `ghp_...`                                       |
 
-**Cloak can miss a secret in these files.** It can't tell a password from any other word in a sentence such as "log in as sam with made-up", or on a line of its own with no matching name near it. In a `.conf` file it misses a value whose name doesn't match, such as `user sam made-up`. If a file has secrets like that, leave `cloak.fileKeys` empty or don't open the file while you share.
+**Cloak can miss a secret in these files.** It can't tell a password from any other word in a sentence such as "log in as sam with made-up", in a long list below a heading, or on a line of its own with no matching name near it. It reads Markdown tables, not the tables of `.rst` and `.adoc` files. In a `.conf` file it misses a value whose name doesn't match, such as `user sam made-up`. If a file has secrets like that, leave `cloak.fileKeys` empty or don't open the file while you share.
 
 This covers `.md`, `.mdx`, `.markdown`, `.txt`, `.text`, `.rst`, `.adoc` and `.conf`. A text file named for its secrets, such as `passwords.txt`, follows the stricter rule above. In Markdown and text files, comments stay visible unless they have a matching name.
 

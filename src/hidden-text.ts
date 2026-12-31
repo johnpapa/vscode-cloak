@@ -64,7 +64,9 @@ const onlyPunctuation = /^[\s{}[\](),;]*$/;
 const opensPlainBlock = /^(?:[[(]|[|>][+-]?\d?[+-]?)?$/;
 // A line of a certificate or an encrypted value
 const encodedLine = /^\s*(?=\S*\d)[\w+/=]{16,}\s*$/;
-const startOfFunction = /^[^"'`=]*\([^"'`=]*\)\s*(?:=>|->[^"'`=]*)?\s*[{:]\s*$/;
+// `function getToken(id) {` and `class TokenStore {`
+const startOfCode =
+  /^\s*(?:(?:export|default|public|private|protected|internal|abstract|final|static|sealed|partial|data|pub)\s+)*(?:class|interface|struct|enum|trait|impl|namespace)\s[^"'`=:]*[{:]\s*$|^[^"'`=]*\([^"'`=]*\)\s*(?:=>|->[^"'`=]*)?\s*[{:]\s*$/;
 const opensBlock = /[{[(]\s*$/;
 // A bracket at the end that isn't the last character of a password, or a list that goes on below
 const opensBrackets = /(?:^|[\s{[(])[{[]$|^\($|^[{[(].*,$|(?:^|[\s.])[a-z_]\w*\($/i;
@@ -299,7 +301,10 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
     }
     labelIsAbove =
       label.test(text) &&
-      (!keys || (hasMatch(text, keys) && !(options.eachLine && findMatchingValue(text, keys))));
+      (!keys ||
+        (hasMatch(text, keys) &&
+          (!options.eachLine ||
+            (isLabel(text, lines[line + 1]) && !findMatchingValue(text, keys)))));
     const above = previous;
     previous = text;
     if (heredocEnd) {
@@ -475,8 +480,8 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
       const isInList = /[[{(,:]\s*$/.test(above) && (listMark > 0 || /^["']/.test(heading));
       headingIndent = isInList ? -1 : listMark;
     }
-    if (options.eachLine && startOfFunction.test(text)) {
-      return; // `function getToken(id) {`
+    if (options.eachLine && startOfCode.test(text)) {
+      return;
     }
     let found = keys ? findMatchingValue(text, keys) : findValue(text);
     if (keys) {
@@ -485,7 +490,7 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
         namedAt = -1;
       }
       if (hasMatch(text, keys)) {
-        mayGoOn = !options.eachLine || (!found && isLabel(text));
+        mayGoOn = !options.eachLine || (!found && isLabel(text, lines[line + 1]));
         blockHasText = false;
       }
       if (hidesNextTag) {
@@ -664,9 +669,12 @@ function startsItem(text: string, indent: number) {
   return /^\s*- /.test(text) && getIndent(text) === indent;
 }
 
-/** Whether a line can only be the name for the value below it. */
-function isLabel(text: string) {
-  return /:\s*$/.test(text) || text.trim().split(/\s+/).length <= 3;
+/** Whether a line can only be the name for the value below it, unlike `npm run token`. */
+function isLabel(text: string, below?: string) {
+  const goesOn =
+    below === undefined || below.search(/\S/) > text.search(/\S/) || /^\s*[^\s;]+\s*$/.test(below);
+  const words = text.trim().split(/\s+/).length;
+  return /:\s*$/.test(text) || words === 1 || (words <= 5 && goesOn);
 }
 
 /** Whether a line that has `=` just before `from` can be the end of a long encoded value. */

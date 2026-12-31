@@ -40,7 +40,7 @@ const envCode = /\/\.env[-_][^/]*\.(?:json|jsonc|[cm]?[jt]s|py|rb|php|md)$/i;
 const notes = /\.(?:md|mdx|markdown|txt|text|rst|adoc)$|\/readme$/i;
 // `passwords.txt` can hold nothing but values
 const secretNotes =
-  /(?:^|[^a-z])(?:secret|password|passwd|credential|token|key|login)s?(?:[^a-z][^/]*)?\.te?xt$/i;
+  /(?:secret|password|passwd|credential|token|api[-_ ]?key|(?:^|[^a-z])(?:key|login))s?(?:[^a-z/][^/]*)?\.te?xt$/i;
 // Files where patterns such as `(\w+\s?)+$` took too long, which would leave the file visible
 const slowKeys = new WeakMap<vscode.TextDocument, string>();
 let hiddenDecoration: vscode.TextEditorDecorationType | undefined;

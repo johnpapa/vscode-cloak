@@ -1,6 +1,6 @@
 import { findTokens, joinParts, Range } from './find-tokens';
 import { getHiddenParts, IHiddenPart } from './hidden-text';
-import { hasMatch } from './matching-value';
+import { hasMatch as matches } from './matching-value';
 
 /**
  * Finds the values to hide in Markdown when `cloak.fileKeys` is set. Most of it is text to read, so
@@ -13,16 +13,33 @@ const underline = /^[\s>]*(?:=+|-{2,})\s*$/;
 const tableRule = /^[\s>]*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
 // What stands around a name or value: list marks, quotes, bold text and code
 const marksAround = /^(?:[\s>*_`"'~]|[-+]\s|\[[ x]\]|\d+[.)]\s)+|[\s*_`"'~]+$/gi;
-const assignment = /([\w.-]+)["'`]?=(?!=|>)("[^"]*"?|'[^']*'?|[^\s"'`&)<>|]+)/g;
+const assignment = /([\w.-]+)["'`]?=(?!=|>)("[^"]*"?|'[^']*'?|[^\s"`<>|]+)/g;
+const pairWithoutSpace = /([\w-]+):(?![/:\s*_])([^\s"'`)<>|,;:]+)/g;
+// Where a label can end, or where the text before it stops
+const delimiter = /:(?=[\s"'`*_<]|$)|\s=(?=\s)|[;!?(|]|[.,](?=\s)/g;
+const keyBlockStart = /-{4,5} ?BEGIN /;
+const keyBlockEnd = /-{4,5} ?END /;
+// Words with `key` in them that aren't about a secret, for a pattern that has `key`
+const otherKeys =
+  /\bkey(?:board|word|stroke|frame|note|pad)s?\b|\bkey[\s-]+(?:features?|points?|concepts?|ideas?|benefits?|differences?|takeaways?|terms?|changes?|highlights?|bindings?|components?|principles?|files?|commands?|combinations?|press(?:es)?)\b/gi;
+const maxLength = 5000; // Of a line of text. Reading a longer one word by word takes too long
+const command =
+  /^\s*(?:[$>#%]|(?:npm|npx|yarn|pnpm|bun|pip3?|python3?|node|git|cd|docker|curl|wget|brew|go|cargo|make|sudo|apt|apt-get|openssl|aws|az|gcloud|gh|kubectl|helm|export|source|cp|mv|mkdir|cat|echo|dotnet|php|composer|ruby|bundle|gem|terraform|ssh|ssh-keygen)\b)/i;
 const flagWithValue = /(--?[\w-]+)\s+([^\s"'`-][^\s"'`]*|"[^"]*"|'[^']*')/g;
 const isLink = /:\/\/|^<*[\w.+-]+@[\w-]+\.[\w.]+>*$|\]\(|^#[\w-]+$/;
 const wordAfter = /^["'`*_]*(?:\s*(?:is|was|are|to|as)\b:?|\s*[-\u2013\u2014]+>?|\s*=>?)?\s+/i;
 // `The token is required` is no value
 const ordinary =
   /^(?:(?:not|now|also|always|never|only|then)\s+)*(?:is|are|was|were|a|an|the|your|required|optional|used|unused|needed|missing|invalid|valid|empty|wrong|correct|set|unset|stored|saved|sent|hidden|visible|expired|generated|created|encrypted|shown|supported|deprecated|public|private|secret|safe|unique|available|enabled|disabled|there|here|ok|yes|no|true|false|null|undefined|string|number|boolean)\b/i;
+// A longer heading about what to do: `## How to get an API key`
+const isTask =
+  /^(?:how|why|what|when|where|get|creat|set|generat|add|us[ei]|manag|rotat|configur|obtain|chang|reset|enabl|working|with|about|find|stor)/i;
 const settingsLanguage = /^\s*\{?\.?(?:ya?ml|jsonc?|json5|toml|xml|hcl|tf|terraform)\b/i;
 const describes =
-  /desc|type|required|optional|meaning|note|purpose|detail|explan|about|what|usage|use|comment|support|status/i;
+  /desc|\b(?:types?|required|optional|meaning|notes?|purpose|details?|explan\w*|about|what|usage|uses?|used|comments?|supports?|supported|status)\b/i;
+// `| Key | Default |` names the columns, `| Password | hunter |` doesn't
+const namesColumn =
+  /^(?:names?|values?|default|example|settings?|options?|actions?|keys?|envs?|variables?|scopes?|where|source|link|url)\b/i;
 
 export function getHiddenMarkdownParts(lines: string[], keys: RegExp): IHiddenPart[] {
   const hidden: IHiddenPart[] = [];
@@ -48,6 +65,7 @@ export function getHiddenMarkdownParts(lines: string[], keys: RegExp): IHiddenPa
   let sectionLevel = 0; // Of the heading above that matches, such as `## Passwords`
   let valueIsNext = false; // Below `API key` or `The password is:`
   let columns: string[] | undefined;
+  let valueIsClear = false; // Below `Password:`, where a passphrase can follow
   let line = 0;
 
   if (/^---\s*$/.test(lines[0] ?? '')) {
@@ -64,6 +82,23 @@ export function getHiddenMarkdownParts(lines: string[], keys: RegExp): IHiddenPa
       continue;
     }
 
+    if (keyBlockStart.test(text)) {
+      let end = line;
+      while (end < lines.length - 1 && !keyBlockEnd.test(lines[end])) {
+        if (/^[^:]*\S\s+\S/.test(lines[end + 1]) && !keyBlockEnd.test(lines[end + 1])) {
+          break; // Text again, below a key without an end
+        }
+        end++;
+      }
+      hide(line, text.search(keyBlockStart));
+      for (line++; line <= end; line++) {
+        hide(line, 0);
+      }
+      line = end;
+      valueIsNext = false;
+      continue;
+    }
+
     const [, mark, info] = fence.exec(text) ?? [];
     if (mark && !(mark[0] === '`' && info.includes('`'))) {
       let end = line + 1;
@@ -73,11 +108,26 @@ export function getHiddenMarkdownParts(lines: string[], keys: RegExp): IHiddenPa
       }
       hideCode(line + 1, end, settingsLanguage.test(info));
       const code = lines.slice(line + 1, end).filter((inside) => inside.trim());
-      if ((valueIsNext || sectionLevel) && code.length === 1 && !/\s/.test(code[0].trim())) {
-        hide(lines.indexOf(code[0], line + 1), 0); // Only the value, on its own
+      const isPlain = !info.trim() && !code.some((inside) => command.test(inside));
+      const mostWords = !isPlain ? 1 : valueIsClear ? 6 : sectionLevel ? 2 : 1;
+      if (valueIsNext ? code.length === 1 : sectionLevel && (isPlain || code.length === 1)) {
+        for (let i = line + 1; i < end; i++) {
+          if (countWords(lines[i]) <= mostWords) {
+            hide(i, 0); // Only the value, on its own
+          }
+        }
       }
       valueIsNext = false;
       line = end;
+      continue;
+    }
+
+    if (text.length > maxLength) {
+      findValues(text, keys, false).forEach(([start, end]) => hide(line, start, end));
+      if ((valueIsNext || sectionLevel) && countWords(text) === 1) {
+        hide(line, 0);
+      }
+      valueIsNext = false;
       continue;
     }
 
@@ -85,9 +135,12 @@ export function getHiddenMarkdownParts(lines: string[], keys: RegExp): IHiddenPa
     const isTitle = !heading && /\w/.test(text) && underline.test(lines[line + 1] ?? '');
     if (heading || isTitle) {
       const level = heading ? heading[1].length : /=/.test(lines[line + 1]) ? 1 : 2;
-      const matches = hasMatch(text, keys);
-      if (matches || level <= sectionLevel) {
-        sectionLevel = matches && isShort(trimMarks(heading ? heading[2] : text)) ? level : 0;
+      const isAboutSecrets = hasMatch(text, keys);
+      if (isAboutSecrets || level <= sectionLevel) {
+        const title = trimMarks(heading ? heading[2] : text);
+        const words = countWords(title);
+        const isShort = words <= 3 || (words <= 5 && !isTask.test(title));
+        sectionLevel = isAboutSecrets && isShort ? level : 0;
       }
       valueIsNext = false;
       columns = undefined;
@@ -98,9 +151,13 @@ export function getHiddenMarkdownParts(lines: string[], keys: RegExp): IHiddenPa
     if (text.includes('|') && (columns || tableRule.test(lines[line + 1] ?? ''))) {
       if (!columns) {
         columns = splitCells(text).map(([start, end]) => trimMarks(text.slice(start, end)));
+        findCells(text, [], keys, false)
+          .filter(([start, end]) => looksLikeCell(text.slice(start, end)))
+          .forEach(([start, end]) => hide(line, start, end));
         line++; // The line below the names of the columns
       } else {
-        findCells(text, columns, keys).forEach(([start, end]) => hide(line, start, end));
+        const inSection = sectionLevel > 0;
+        findCells(text, columns, keys, inSection).forEach(([start, end]) => hide(line, start, end));
       }
       continue;
     }
@@ -109,15 +166,20 @@ export function getHiddenMarkdownParts(lines: string[], keys: RegExp): IHiddenPa
     const found = findValues(text, keys, false);
     found.forEach(([start, end]) => hide(line, start, end));
     const content = trimMarks(text);
-    const words = content.split(/\s+/);
-    if (valueIsNext && words.length <= 3 && !isLink.test(content)) {
+    const words = countWords(content);
+    const isItem = /^\s*(?:[-+*]|\d+[.)])\s/.test(text);
+    const mostWords = valueIsClear && !isItem && !/[.:]$/.test(text.trim()) ? 6 : 3;
+    if (valueIsNext && words <= mostWords && !isLink.test(content)) {
       hide(line, 0);
     } else if (sectionLevel) {
       findInSection(text, content).forEach(([start, end]) => hide(line, start, end));
     }
-    const isLabel = words.length <= 6 ? /:$/.test(content) : /\b(?:is|are)\s*:$/i.test(content);
+    const isLabel = words <= 6 ? /:$/.test(content) : /\b(?:is|are)\s*:$/i.test(content);
     valueIsNext =
-      !found.length && hasMatch(content, keys) && (isLabel || isShortLabel(text, content));
+      !found.length &&
+      hasMatch(content, keys) &&
+      (isLabel || isShortLabel(content, isItem, text, lines[line + 1]));
+    valueIsClear = valueIsNext && words <= 2 && /:$/.test(content);
   }
   return joinParts(hidden);
 }
@@ -126,9 +188,29 @@ function trimMarks(text: string) {
   return text.replace(marksAround, '');
 }
 
-/** `API key` on a line of its own, which isn't a sentence or a list item. */
-function isShortLabel(text: string, content: string) {
-  return !/^\s*(?:[-+*]|\d+[.)])\s/.test(text) && /^[\w-]+(?:\s[\w-]+){0,2}$/.test(content);
+function countWords(text: string) {
+  return text.trim().split(/\s+/).length;
+}
+
+/** Whether a name matches, apart from words such as `keyboard` and `key features`. */
+function hasMatch(text: string, keys: RegExp) {
+  if (!matches(text, keys)) {
+    return false;
+  }
+  const rest = text.replace(otherKeys, ' ');
+  return rest === text || !matches('key', keys) || matches(rest, keys);
+}
+
+/** `API key` on a line of its own, or a list item with deeper text below it. */
+function isShortLabel(content: string, isItem: boolean, text: string, below = '') {
+  const hasTextBelow = below.search(/\S/) > text.search(/\S/);
+  return (!isItem || hasTextBelow) && /^[\w-]+(?:\s[\w-]+){0,2}$/.test(content);
+}
+
+/** Whether a cell in the first row of a table is a value and not the name of a column. */
+function looksLikeCell(cell: string) {
+  const content = trimMarks(cell);
+  return looksLikeValue(content) || (/^[a-z]\S*$/.test(content) && !namesColumn.test(content));
 }
 
 /** Whether a word next to a name that matches can be its value: `hunter2`, `s3cret!`, not `reset`. */
@@ -145,7 +227,19 @@ function findValues(text: string, keys: RegExp, isHeading: boolean): Range[] {
   if (!hasMatch(text, keys)) {
     return found;
   }
+  if (text.length > maxLength) {
+    return [[0, text.length]];
+  }
   for (const match of text.matchAll(assignment)) {
+    if (hasMatch(match[1], keys)) {
+      const start = match.index + match[0].length - match[2].length;
+      // In a link, `&` starts the next name. Elsewhere it's part of the value
+      const isInLink = /(?:[?&]|:\/\/\S*)$/.test(text.slice(0, match.index));
+      const value = isInLink ? /^[^&)]*/.exec(match[2])![0] : match[2];
+      found.push([start, start + value.length]);
+    }
+  }
+  for (const match of text.matchAll(pairWithoutSpace)) {
     if (hasMatch(match[1], keys)) {
       const end = match.index + match[0].length;
       found.push([end - match[2].length, end]);
@@ -160,12 +254,30 @@ function findValues(text: string, keys: RegExp, isHeading: boolean): Range[] {
     }
   }
   // `**Password**: made-up`. Longer text before the colon is a sentence
-  for (const { index } of text.matchAll(/:(?=[\s"'`*_]|$)/g)) {
-    const before = text.slice(0, index);
-    const label = trimMarks(before.slice(before.search(/[^.;,!?(|]*$/)));
-    if (label.split(/\s+/).length <= 4 && hasMatch(label, keys)) {
-      const end = text.trimEnd().length;
-      const start = index + 1 + /^[\s*_]*/.exec(text.slice(index + 1))![0].length;
+  let labelStart = 0;
+  for (const { 0: mark, index } of text.matchAll(delimiter)) {
+    const markEnd = index + mark.length;
+    if (!/[:=]/.test(mark)) {
+      labelStart = markEnd;
+      continue;
+    }
+    if (index - labelStart > 200) {
+      continue;
+    }
+    const label = trimMarks(text.slice(labelStart, index).replace(/<[^<>]*>/g, ' '));
+    if (!hasMatch(label, keys)) {
+      continue;
+    }
+    const end = text.trimEnd().length;
+    const start = markEnd + /^(?:[\s*_]|<\/?\w+>)*/.exec(text.slice(markEnd))![0].length;
+    const value = text.slice(start, end);
+    const isWholeLabel = countWords(label) <= 4;
+    if (mark !== ':' && !isWholeLabel) {
+      // `Set DB_PASSWORD = made-up in the file`
+      if (hasMatch(/\S*$/.exec(label)![0], keys) && value) {
+        found.push([start, start + /^(?:"[^"]*"|'[^']*'|\S+)/.exec(value)![0].length]);
+      }
+    } else if (isWholeLabel || (countWords(value) <= 2 && !ordinary.test(value))) {
       if (start < end) {
         found.push([start, end]);
       }
@@ -181,7 +293,7 @@ function findValues(text: string, keys: RegExp, isHeading: boolean): Range[] {
 /** ``The password is `made-up` ``, `password made-up` and `token abc123`. */
 function findNextWords(text: string, keys: RegExp): Range[] {
   const found: Range[] = [];
-  const isShort = trimMarks(text).split(/\s+/).length <= 3;
+  const isShortLine = countWords(trimMarks(text)) <= 3;
   for (const { 0: word, index } of text.matchAll(/[\w.-]+/g)) {
     const wordEnd = index + word.length;
     const gap = wordAfter.exec(text.slice(wordEnd));
@@ -199,7 +311,11 @@ function findNextWords(text: string, keys: RegExp): Range[] {
       (quoted && hasVerb) ||
       looksLikeValue(next) ||
       (/\b(?:is|was)\b/i.test(gap[0]) && isLastWord && !ordinary.test(rest)) ||
-      (isShort && isLastWord && !ordinary.test(rest) && !hasMatch(next, keys) && !isLink.test(next))
+      (isShortLine &&
+        isLastWord &&
+        !ordinary.test(rest) &&
+        !hasMatch(next, keys) &&
+        !isLink.test(next))
     ) {
       found.push([
         start,
@@ -239,16 +355,28 @@ function splitCells(text: string): Range[] {
 }
 
 /** What to hide in a row: the cells after a name that matches, and those below such a name. */
-function findCells(text: string, columns: string[], keys: RegExp): Range[] {
+function findCells(text: string, columns: string[], keys: RegExp, inSection: boolean): Range[] {
   const found: Range[] = [];
   let nameIsLeft = false;
+  const columnsAreNamed = columns.some((name) => describes.test(name) || namesColumn.test(name));
   splitCells(text).forEach(([start, end], i) => {
     const cell = text.slice(start, end);
     const content = trimMarks(cell);
     const column = columns[i] ?? '';
     const isFirst = !text.slice(0, start).replace(/[|>\s]/g, '');
-    const isBelowName = !isFirst && isShort(column) && hasMatch(column, keys);
-    if (content && ((nameIsLeft && !describes.test(column)) || isBelowName)) {
+    // Below `| Key | Description |`, the first cell is a name. Below `| Password | User |` it isn't
+    const isBelowName =
+      isShort(column) &&
+      hasMatch(column, keys) &&
+      !(isFirst && (columnsAreNamed || hasMatch(content, keys)));
+    const isInSection =
+      inSection &&
+      !isFirst &&
+      !/\s/.test(content) &&
+      !describes.test(column) &&
+      !isLink.test(content) &&
+      !ordinary.test(content);
+    if (content && ((nameIsLeft && !describes.test(column)) || isBelowName || isInSection)) {
       found.push([start, start + cell.trimEnd().length]);
     } else {
       findValues(cell, keys, false).forEach(([from, to]) => found.push([start + from, start + to]));
@@ -259,5 +387,5 @@ function findCells(text: string, columns: string[], keys: RegExp): Range[] {
 }
 
 function isShort(text: string) {
-  return text.split(/\s+/).length <= 3;
+  return countWords(text) <= 3;
 }
