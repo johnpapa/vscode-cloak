@@ -91,6 +91,7 @@
       "properties": {
         "cloak.hideComments": {
           "type": "boolean",
+          "scope": "resource",
           "default": true,
           "description": "Specifies whether comments will be affected"
         },

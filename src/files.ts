@@ -118,13 +118,13 @@ export function getHiddenPartsOf(document: vscode.TextDocument): IHiddenPart[] {
     (/^(?:dotenv|env)$/.test(document.languageId) || !envCode.test(document.uri.path)) &&
     envValuesAreHiddenInFull()
   ) {
-    return getHiddenEnvParts(lines, getHideComments());
+    return getHiddenEnvParts(lines, getHideComments(document.uri));
   }
   const isUserFile = isListed(document, getUserFiles());
   if (!isUserFile && !isListed(document, getFiles(document.uri))) {
     return [];
   }
-  const hideComments = getHideComments();
+  const hideComments = getHideComments(document.uri);
   const keys = getFileKeys(document.uri, isUserFile);
   const id = String(keys);
   if (keys && slowKeys.get(document) !== id) {

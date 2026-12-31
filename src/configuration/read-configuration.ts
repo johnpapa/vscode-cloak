@@ -51,9 +51,10 @@ function getScopes(setting: Settings) {
   return [...new Set(scopes)].filter(Boolean).join(',');
 }
 
-export function getHideComments() {
-  // A workspace can hide comments, but not show the ones the user hides
-  return !!getUserValue(Settings.HideComments) || !!readConfiguration(Settings.HideComments);
+export function getHideComments(scope?: vscode.Uri) {
+  const setting = workspace.getConfiguration(Sections.cloakSection, scope);
+  // A workspace or folder can hide comments, but not show the ones the user hides
+  return !!getUserValue(Settings.HideComments) || !!setting.get(Settings.HideComments);
 }
 
 /** What the user chose, or the default, without what a workspace says. */
