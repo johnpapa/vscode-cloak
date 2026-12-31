@@ -42,6 +42,10 @@ suite('Values in other files', () => {
       ['heredoc', 'key = <<EOT\nab=c\nEOT\nb = x', 'key = *****\n****\nEOT\nb = *'],
       ['end of an encoded value', 'bWFkZXVw==', '**********'],
       ['text with no name', 'made up', '*******'],
+      ['a passphrase with = in it', 'correct horse=battery', '*********************'],
+      ['a password with = in it', 'p@ss!w=x', '********'],
+      ['a name after a command', 'export KEY=x', 'export KEY=*'],
+      ['a name of two words', 'my key = x', 'my key = *'],
       ['XML', '<add key="a" value="b" />', '<add key=****************'],
       ['XML text that ends in =', '<token>bWFkZXVw==</token>', '*************************'],
       ['XML text before an attribute', '<a>made-up</a><b id="1"/>', '*************************'],
@@ -119,6 +123,17 @@ suite('Values in other files', () => {
       ['a list at the same depth', 'tokens:\n- x\nb: 1', 'tokens:\n***\nb: 1'],
       ['a bracket on its own line', '"secret":\n{\n  "a": 1\n}', '"secret":\n{\n  ******\n}'],
       ['a mention without a value', 'getToken()', 'getToken()'],
+      ['a constant in PHP', "define('TOKEN', 'made-up');", "define('TOKEN', ***********"],
+      ['a constant with = in it', "define('TOKEN', 'x=y');", "define('TOKEN', *******"],
+      ['a constant over lines', "define(\n  'TOKEN',\n  'x'\n);", "define(\n  'TOKEN',\n  ***\n);"],
+      ['a call', 'setPassword("x")', 'setPassword*****'],
+      ['a value after |', 'token|x', 'token**'],
+      ['a value after a comma', 'token,x', 'token,*'],
+      ['one argument on each line', '- --token\n- x\n- y', '- --token\n***\n- y'],
+      ['arguments in JSON', '"--token",\n"x",\n"y"', '"--token",\n****\n"y"'],
+      ['a name, then its value below', 'Token\nx\ny', 'Token\n*\ny'],
+      ['a name, then another setting', 'token\na = b', 'token\na = b'],
+      ['a later name', '"type": "token", "value": "x"', '"type": "token", "value": ***'],
       // Headings
       [
         'a heading, up to the next one',
@@ -376,6 +391,15 @@ suite('Values in other files', () => {
     test('an empty list turns it off', async () => {
       await updateFiles([]);
       assert.strictEqual(await look('local.settings.json'), nothingHidden);
+    });
+
+    test('text in place of a list works', async () => {
+      await updateFiles('a.json' as unknown as string[]);
+      assert.strictEqual(await look('a.json'), allHidden);
+      await updateFiles('b.json, *.{c,d}.json' as unknown as string[]);
+      assert.strictEqual(await look('b.json'), allHidden);
+      assert.strictEqual(await look('x.d.json'), allHidden);
+      assert.strictEqual(await look('a.json'), nothingHidden);
     });
 
     test('damaged list entries are skipped', async () => {

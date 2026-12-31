@@ -4,7 +4,13 @@
  */
 
 import { findQuote } from './find-quote';
-import { findMatchingValue, getHeading, IFoundValue, matchesHeading } from './matching-value';
+import {
+  findMatchingValue,
+  getHeading,
+  IFoundValue,
+  isBareName,
+  matchesHeading,
+} from './matching-value';
 
 /** The part of a line to hide, from `start` up to but not including `end`. */
 export interface IHiddenPart {
@@ -25,6 +31,9 @@ const namePattern =
   /^(?:"(?:\\.|[^"\\])*"\s*(?:=>|[:=])|'(?:\\.|[^'\\])*'\s*(?:=>|[:=])|[^\s"'`=:,{[(][^"'`=:]*(?:=>|=|:(?=\s|$|["'])))/;
 // The start of a comment, or XML text, can put a value in the name: `made-up # note: old`
 const unclearName = /^[^"'].*(?:\s(?:#|\/\/|;|--)|[<>](?!$|=$))|^[<>]/;
+// `correct horse=made-up` is more likely a value than a name, unless it starts like a command
+const unclearWords =
+  /^(?!(?:export|set|setx|env|arg|let|const|var|local|readonly|declare|typeset|static|final|public|private)\s)[^"'\s]+\s[^=]*[^\s=+?:!]=$|^[^"'].*[!%^&;|].*[^\s=]=$/i;
 const xmlName = /^<[^\s<>]+\s+[^\s<>]+\s*=$/;
 // Not `//registry.npmjs.org/:_authToken=` or `--password=made-up`, which hold values
 const commentPattern = /^\s*(?:#|\/\/(?!\S*\/:_?\w+\s*=)|;|--(?!-|[\w-]+=\S*\s*$))/;
@@ -54,7 +63,7 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
   const brackets: string[] = [];
   let openTag: { name: string; depth: number } | undefined;
   let headingIndent = -1;
-  let expects: '' | 'bracket' | 'text' | 'more text' = '';
+  let expects: '' | 'bracket' | 'text' | 'more text' | 'one line of text' = '';
   let previous = '';
   let commentGoesOn = ''; // The quote, or the `\`, that a value in a comment needs to end
 
@@ -205,7 +214,8 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
       !onlyPunctuation.test(text) &&
       !/^\s*---/.test(text) &&
       findValue(text)?.hideFrom === 0;
-    expects = isText ? 'more text' : '';
+    const isLast = expects === 'one line of text';
+    expects = isText && !isLast ? 'more text' : '';
     if (isText) {
       hide(line, 0);
     } else {
@@ -226,6 +236,12 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
     }
     const found = keys ? findMatchingValue(text, keys) : findValue(text);
     if (!found) {
+      if (isText) {
+        follow(text, line);
+      }
+      if (keys && isBareName(text, keys)) {
+        expects = 'one line of text'; // `"--password",` in a list with one argument on each line
+      }
       return;
     }
     const { hideFrom, valueStart } = found;
@@ -282,7 +298,7 @@ function findValue(text: string): IFoundValue | undefined {
   }
   const valueStart = indent + name.length;
   const isUnclear =
-    (unclearName.test(name) && !xmlName.test(name)) ||
+    ((unclearName.test(name) || unclearWords.test(name)) && !xmlName.test(name)) ||
     (name.endsWith('=') && endsEncodedValue(text, valueStart));
   return { hideFrom: isUnclear ? 0 : valueStart, valueStart };
 }

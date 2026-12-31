@@ -23,6 +23,16 @@ interface IMatch {
 // Text between a match and `:` or `=` that is still part of the name, as in `token for the app:`
 const restOfName = /^["'\])]?[A-Za-z _-]*["'\])]?\s*$/;
 
+// Text between a match and the `:` or `=` of a later name: `"password", "value":`
+const laterName = /^["'`]\s*,\s*(?:"[\w .-]*"|'[\w .-]*')\s*$|^\s*,\s*[\w.-]+\s*$/;
+// A name on its own line: `"--password",` or `- password`
+const bareName = /^[\s*#>-]*["'`]?[-@$]*[\w.-]+(?: [\w.-]+){0,2}["'`]?\s*,?\s*$/;
+
+/** Whether a line is only a name that matches, so its value can be on the next line. */
+export function isBareName(text: string, keys: RegExp) {
+  return text.length <= 200 && bareName.test(text) && findMatches(text, keys).length > 0;
+}
+
 /** The value of the first name that matches, if there is one. */
 export function findMatchingValue(text: string, keys: RegExp): IFoundValue | undefined {
   let first: IFoundValue | undefined;
@@ -137,7 +147,8 @@ function findValueAfter(
   }
 
   const isFlag = /(?:^|[\s"'])--?[\w-]*$/.test(text.slice(Math.max(0, start - 50), start));
-  if (!xml?.isInTag && !(separator && isPartOfName(text, end, separator, isFlag))) {
+  const isName = !!separator && isPartOfName(text, end, separator, isFlag);
+  if (!xml?.isInTag && !isName) {
     // `password made-up`, or `"--password", "made-up"` in a list of arguments
     const gap = (isFlag ? /^["']?\s*,?\s+(?=\S)|^["']\s*,\s*(?=\S)/ : /^["'`]?\s+(?=\S)/).exec(
       text.slice(wordEnd),
@@ -145,6 +156,14 @@ function findValueAfter(
     const from = wordEnd + (gap?.[0].length ?? 0);
     if (gap && /[^\s"'`{}[\](),;]/.test(text.slice(from))) {
       return { hideFrom: from, valueStart: from };
+    }
+    // `define('PASSWORD', 'made-up')` or `password|made-up`: unclear, so hide what comes after
+    const rest = text.slice(wordEnd);
+    if (/[^\s"'`{}[\](),;:=<>/]/.test(rest)) {
+      const after = wordEnd + /^["'`]?\s*(?:,\s*)?/.exec(rest)![0].length;
+      // At the end of the line, `:` or `{` still says that the value is below
+      const isLast = separator && !text.slice(separator.index + separator[0].length).trim();
+      return { hideFrom: after, valueStart: isLast ? valueStart : after };
     }
   }
   return separator ? { hideFrom: valueStart, valueStart } : undefined;
@@ -165,7 +184,7 @@ function isPartOfName(text: string, end: number, separator: RegExpExecArray, isF
   if (/^[\w.-]*["'`\])}]*\s*$/.test(between)) {
     return true; // Right after the matching word
   }
-  if (!isFlag && /^["'`]?\s*,/.test(between)) {
+  if (!isFlag && laterName.test(between)) {
     return true; // A later name on the same line: `"type": "password", "value": "made-up"`
   }
   return (

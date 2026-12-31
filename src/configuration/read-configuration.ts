@@ -40,12 +40,19 @@ export function getHideComments() {
   return readConfiguration<boolean>(Settings.HideComments, false);
 }
 
+/** `"a.yaml"` or `"a.yaml, b.yaml"` in place of a list. Commas in `*.{yaml,yml}` don't count. */
+function splitFiles(files: string) {
+  return files.split(/,(?![^{}]*\})/);
+}
+
 /** The files to hide values in, besides `.env` files. */
 export function getFiles() {
   const files = workspace.getConfiguration(Sections.cloakSection).inspect<unknown>(Settings.Files);
   // A workspace can add files, but not take the user's off the list
   return [files?.globalValue ?? files?.defaultValue, files?.workspaceValue]
-    .flatMap((list) => (Array.isArray(list) ? list : []))
+    .flatMap((list) =>
+      typeof list === 'string' ? splitFiles(list) : Array.isArray(list) ? list : [],
+    )
     .filter((file): file is string => typeof file === 'string' && !!file.trim());
 }
 
