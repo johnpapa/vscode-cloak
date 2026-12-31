@@ -272,6 +272,7 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
     <tr>
       <td align="center" valign="top" width="14.28%"><a href="http://johnpapa.net"><img src="https://avatars2.githubusercontent.com/u/1202528?v=4?s=100" width="100px;" alt="John Papa"/><br /><sub><b>John Papa</b></sub></a><br /><a href="#infra-johnpapa" title="Infrastructure (Hosting, Build-Tools, etc)">🚇</a> <a href="https://github.com/johnpapa/vscode-cloak/commits?author=johnpapa" title="Tests">⚠️</a> <a href="https://github.com/johnpapa/vscode-cloak/commits?author=johnpapa" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/divanoli"><img src="https://avatars.githubusercontent.com/u/12023205?v=4?s=100" width="100px;" alt="Divanoli Mydeen Pitchai"/><br /><sub><b>Divanoli Mydeen Pitchai</b></sub></a><br /><a href="https://github.com/johnpapa/vscode-cloak/commits?author=divanoli" title="Documentation">📖</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/BalderSKY"><img src="https://avatars.githubusercontent.com/u/176767717?v=4?s=100" width="100px;" alt="BalderSKY"/><br /><sub><b>BalderSKY</b></sub></a><br /><a href="https://github.com/johnpapa/vscode-cloak/commits?author=BalderSKY" title="Code">💻</a> <a href="https://github.com/johnpapa/vscode-cloak/commits?author=BalderSKY" title="Tests">⚠️</a></td>
     </tr>
   </tbody>
 </table>
