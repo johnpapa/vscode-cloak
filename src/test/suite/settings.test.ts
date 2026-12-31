@@ -5,8 +5,15 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { getHiddenPartsOf } from '../../files';
 import { getStatusBarItem } from '../../statusbar';
-import { Commands, getExtension, ISettings, TextMateScopeDefaults } from '../../models';
-import { updateEnvironmentKeys, updateFileKeys, updateFiles } from '../../configuration';
+import { Commands, getExtension, ISettings, Settings, TextMateScopeDefaults } from '../../models';
+import {
+  envValuesAreHiddenInFull,
+  getEnvironmentKeys,
+  updateEnvironmentKeys,
+  updateFileKeys,
+  updateFiles,
+  updateHideComments,
+} from '../../configuration';
 import { executeCommand } from './lib/constants';
 import { show } from './lib/show';
 import { setupTestSuite, teardownTestSuite } from './lib/setup-teardown-test-suite';
@@ -31,16 +38,24 @@ suite('Settings', () => {
     return show(document.getText(), getHiddenPartsOf(document));
   }
 
+  async function clearWorkspaceSettings() {
+    for (const setting of Object.values(Settings)) {
+      await config().update(`cloak.${setting}`, undefined, Workspace);
+    }
+  }
+
   suiteSetup(async () => await setupTestSuite(originalValues));
   setup(async () => {
     await config().update(colors, undefined, Global);
+    await clearWorkspaceSettings();
     await updateFiles(undefined);
     await updateFileKeys(undefined);
+    await updateHideComments(false);
     await updateEnvironmentKeys(TextMateScopeDefaults.envKeys);
   });
   teardown(async () => {
     await config().update(colors, undefined, Workspace);
-    await config().update('cloak.files', undefined, Workspace);
+    await clearWorkspaceSettings();
   });
   suiteTeardown(async () => {
     await config().update(colors, undefined, Global);
@@ -116,6 +131,48 @@ suite('Settings', () => {
         userColors().textMateRules.filter((rule: any) => rule.scope === 'comment'),
         [],
       );
+    });
+  });
+
+  suite('A workspace cannot show values your settings hide', () => {
+    test('cloak.fileKeys cannot narrow a user pattern that is empty', async () => {
+      await updateFiles(['local.settings.json']);
+      await updateFileKeys('');
+      await config().update('cloak.fileKeys', 'user', Workspace);
+      await executeCommand(Commands.hideSecrets);
+      assert.strictEqual(
+        await look('local.settings.json', 'password: made-up'),
+        'password: *******',
+      );
+    });
+
+    test('cloak.fileKeys patterns from the user and the workspace both apply', async () => {
+      await updateFiles(['local.settings.json']);
+      await updateFileKeys('password');
+      await config().update('cloak.fileKeys', 'token', Workspace);
+      await executeCommand(Commands.hideSecrets);
+      assert.strictEqual(
+        await look('local.settings.json', 'password: a\ntoken: b'),
+        'password: *\ntoken: *',
+      );
+    });
+
+    test('cloak.hideComments cannot turn user comment hiding off', async () => {
+      await updateFiles(['local.settings.json']);
+      await updateHideComments(true);
+      await config().update('cloak.hideComments', false, Workspace);
+      await executeCommand(Commands.hideSecrets);
+      const shown = await look('local.settings.json', '# a secret: x\npassword: made-up');
+      assert.ok(!shown.includes('a secret'), shown);
+      assert.ok(shown.endsWith('password: *******'), shown);
+    });
+
+    test('cloak.environmentKeys cannot take user scopes away', async () => {
+      await config().update('cloak.environmentKeys', 'source.env', Workspace);
+      const scopes = getEnvironmentKeys().split(',');
+      assert.ok(scopes.includes('source.dotenv'));
+      assert.ok(scopes.includes('source.env'));
+      assert.strictEqual(envValuesAreHiddenInFull(), true);
     });
   });
 

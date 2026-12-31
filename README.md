@@ -56,6 +56,8 @@ Now enjoy exploring the rest of the features explained in the docs!
 | cloak.environmentKeys     | Specifies the scopes for the environment keys that will be affected                                |
 | cloak.environmentComments | Specifies the scopes for the environment file comments that will be affected                       |
 
+A workspace or folder can add to these settings, but it can't take away what your user settings hide.
+
 ## Hide values in other files
 
 Cloak can hide values in any text file you list, such as JSON, YAML, INI or XML. `local.settings.json` is on the list from the start.

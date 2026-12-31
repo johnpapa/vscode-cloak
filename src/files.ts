@@ -75,14 +75,14 @@ export function getHiddenPartsOf(document: vscode.TextDocument): IHiddenPart[] {
   }
   const lines = document.getText().split(/\r\n|\r|\n/);
   if (vscode.languages.match(envFiles, document) > 0 && envValuesAreHiddenInFull()) {
-    return getHiddenEnvParts(lines, getHideComments());
+    return getHiddenEnvParts(lines, getHideComments(document.uri));
   }
   if (!isListed(document)) {
     return [];
   }
   return getHiddenParts(lines, {
-    keys: readKeys(),
-    hideComments: getHideComments(),
+    keys: readKeys(document.uri),
+    hideComments: getHideComments(document.uri),
   });
 }
 
@@ -92,7 +92,7 @@ function isListed(document: vscode.TextDocument) {
   // for a drive that people list as `C:`.
   const path = uri.path.toLowerCase();
   const lowerCased = { uri: uri.with({ path }), languageId } as vscode.TextDocument;
-  return getFiles().some((entry) => {
+  return getFiles(uri).some((entry) => {
     const file = entry.trim().replace(/\\/g, '/').toLowerCase();
     // A name or a relative path matches in any folder
     const pattern = /^(?:\/|\*\*|[a-z]:)/.test(file) ? file : `**/${file.replace(/^\.\//, '')}`;
@@ -100,8 +100,8 @@ function isListed(document: vscode.TextDocument) {
   });
 }
 
-function readKeys() {
-  const keys = getFileKeys();
+function readKeys(scope?: vscode.ConfigurationScope) {
+  const keys = getFileKeys(scope);
   if (!keys) {
     return undefined;
   }

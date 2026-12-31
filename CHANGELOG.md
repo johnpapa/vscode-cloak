@@ -2,6 +2,10 @@
 
 All notable changes to the "vscode-cloak" extension will be documented in this file.
 
+## Unreleased
+
+- Fixed workspace settings showing values that your user settings hide: a workspace or folder can add files, names and scopes, but can no longer narrow `cloak.fileKeys`, turn off `cloak.hideComments`, or take scopes out of `cloak.environmentKeys`. Settings from folders in a multi-root workspace are included too. ([#175](https://github.com/johnpapa/vscode-cloak/issues/175))
+
 ## 0.6.2 - 2026-12-30
 
 - Fixed `cloak.fileKeys` patterns such as `^password$` and `password.*`, which missed names. ([#166](https://github.com/johnpapa/vscode-cloak/issues/166))
