@@ -102,7 +102,7 @@ suite('Values in other files', () => {
       ['JSON', '"API_TOKEN": "x",', '"API_TOKEN": ****'],
       ['PowerShell', '$Password = "x"', '$Password = ***'],
       ['code', 'const token = "x";', 'const token = ****'],
-      ['several on one line', '{"a":1,"token":"x"}', '{"a":1,"token":****'],
+      ['several on one line', '{"a":1,"token":"x"}', '*******************'],
       ['connection string', '"Db": "Server=x;Password=y"', '"Db": "Server=x;Password=**'],
       ['XML attribute', '<add key="Token" value="x" />', '<add key="Token" value=******'],
       [
@@ -121,17 +121,17 @@ suite('Values in other files', () => {
       ['a list', '"tokens": [\n  "x"\n],\n"b": 1', '"tokens": [\n  ***\n],\n"b": 1'],
       ['a list at the same depth', 'tokens:\n- x\nb: 1', 'tokens:\n***\nb: 1'],
       ['a bracket on its own line', '"secret":\n{\n  "a": 1\n}', '"secret":\n{\n  ******\n}'],
-      ['a mention without a value', 'getToken()', 'getToken()'],
-      ['a constant in PHP', "define('TOKEN', 'made-up');", "define('TOKEN', ***********"],
-      ['a constant with = in it', "define('TOKEN', 'x=y');", "define('TOKEN', *******"],
-      ['a constant over lines', "define(\n  'TOKEN',\n  'x'\n);", "define(\n  'TOKEN',\n  ***\n);"],
-      ['a call', 'setPassword("x")', 'setPassword*****'],
-      ['a value after |', 'token|x', 'token**'],
-      ['a value after a comma', 'token,x', 'token,*'],
-      ['one argument on each line', '- --token\n- x\n- y', '- --token\n***\n***'],
-      ['arguments in JSON', '"--token",\n"x",\n"y"', '"--token",\n****\n***'],
-      ['a name, then its value below', 'Token\nx\ny\na: b', 'Token\n*\n*\na: b'],
-      ['a name, then another setting', 'token\na = b', 'token\na = b'],
+      ['a mention without a value', 'getToken()', '**********'],
+      ['a constant in PHP', "define('TOKEN', 'made-up');", '***************************'],
+      ['a constant with = in it', "define('TOKEN', 'x=y');", '***********************'],
+      ['a constant over lines', "define(\n  'TOKEN',\n  'x'\n);", '*******\n  ********\n  ***\n);'],
+      ['a call', 'setPassword("x")', '****************'],
+      ['a value after |', 'token|x', '*******'],
+      ['a value after a comma', 'token,x', '*******'],
+      ['one argument on each line', '- --token\n- x\n- y', '*********\n***\n***'],
+      ['arguments in JSON', '"--token",\n"x",\n"y"', '**********\n****\n***'],
+      ['a name, then its value below', 'Token\nx\ny\na: b', '*****\n*\n*\na: b'],
+      ['a name, then another setting', 'token\na = b', '*****\n*****'],
       ['a later name', '"type": "token", "value": "x"', '"type": "token", "value": ***'],
       // Headings
       [
@@ -153,7 +153,7 @@ suite('Values in other files', () => {
       [
         'after a comment without spaces before it',
         'secrets:\n  a: x\n# note\n  b: y\nc: z',
-        'secrets:\n  ****\n# note\n  ****\nc: z',
+        'secrets:\n  ****\n# ****\n  ****\nc: z',
       ],
       [
         'after a template line without spaces before it',
@@ -197,27 +197,27 @@ suite('Values in other files', () => {
       ['dedent("""', 'token = dedent("""\nx\n""")\nc = z', 'token = **********\n*\n****\nc = z'],
       ['an apostrophe', "password: don't\nc: z", 'password: *****\nc: z'],
       // Only a space between
-      ['a space', 'password x', 'password *'],
-      ['a space, and the value looks like a name', 'password a:b=\nc: z', 'password ****\nc: z'],
-      ['a space, and an encoded value', 'password bWFk==', 'password ******'],
-      ['a space, and a comment', 'password x1 # note: y', 'password ************'],
-      ['netrc', 'machine a.b login me password x', 'machine a.b login me password *'],
+      ['a space', 'password x', '**********'],
+      ['a space, and the value looks like a name', 'password a:b=\nc: z', '*************\nc: z'],
+      ['a space, and an encoded value', 'password bWFk==', '***************'],
+      ['a space, and a comment', 'password x1 # note: y', '*********************'],
+      ['netrc', 'machine a.b login me password x', '*******************************'],
       ['a flag', 'run: login --token x', 'run: login --token *'],
-      ['a flag in a list', '["login", "--password", "x"]', '["login", "--password", ****'],
-      ['a name of several words', 'Secret access key: x', 'Secret *************'],
+      ['a flag in a list', '["login", "--password", "x"]', '****************************'],
+      ['a name of several words', 'Secret access key: x', '********************'],
       [
         'a name with a type',
         '"type": "password", "value": "x"',
         '"type": "password", "value": ***',
       ],
       // Labels
-      ['a label', 'Enter token:\nx\ny\n\nc: z', 'Enter token:\n*\n*\n\nc: z'],
+      ['a label', 'Enter token:\nx\ny\n\nc: z', '************\n*\n*\n\nc: z'],
       [
         'a block after a label in quotes',
         'a: "Enter token:"\nsecrets = {\n  "b": "x",\n  "c": "y"\n}\nd: z',
         'a: "Enter token:*\nsecrets = {\n  *********\n  ********\n}\nd: z',
       ],
-      ['a name without a value', 'password:\nc: z\ntoken=\n[d]', 'password:\nc: z\ntoken=\n[d]'],
+      ['a name without a value', 'password:\nc: z\ntoken=\n[d]', 'password:\nc: z\n******\n[d]'],
     ];
     cases.forEach(([name, text, expected]) => {
       test(name, () => assert.strictEqual(hide(text, keys), expected));
@@ -300,12 +300,12 @@ suite('Values in other files', () => {
       [/^password$/i, '  password: x', '  password: *'],
       [/^password$/i, '  "password": "x"', '  "password": ***'],
       [/^password$/i, '- password: x', '- password: *'],
-      [/^password$/i, '{ "a": 1, "password": "x" }', '{ "a": 1, "password": *****'],
+      [/^password$/i, '{ "a": 1, "password": "x" }', '***************************'],
       [/^password$/i, 'export password=x', 'export password=*'],
       [/^password$/i, '  <password>x</password>', '  <password>************'],
-      [/^password$/i, '  login --password x', '  login --password *'],
+      [/^password$/i, '  login --password x', '  ******************'],
       [/^password$/i, 'db_password: x', 'db_password: x'],
-      [/^db password$/i, '  db password: x', '  db password: *'],
+      [/^db password$/i, '  db password: x', '  **************'],
       [/^token/i, '  tokenId: x', '  tokenId: *'],
       [/^token/i, '  myToken: x', '  myToken: x'],
       [/password=/i, 'password=x', 'password=*'],
@@ -388,6 +388,14 @@ suite('Values in other files', () => {
       },
     );
 
+    test('an extension can be listed', async () => {
+      for (const entry of ['.json', 'json', '*.json']) {
+        await updateFiles([entry]);
+        assert.strictEqual(await look('config/a.json'), allHidden);
+        assert.strictEqual(await look('a.txt'), nothingHidden);
+      }
+    });
+
     test('an empty list turns it off', async () => {
       await updateFiles([]);
       assert.strictEqual(await look('local.settings.json'), nothingHidden);
@@ -411,6 +419,16 @@ suite('Values in other files', () => {
       ['x.json, a.json'],
       'x.json; a.json',
       { 'a.json': true, 'b.json': false },
+      'x.json a.json',
+      'x.json\na.json',
+      ['config//a.json'],
+      ['config/./a.json'],
+      ["'a.json'"],
+      [['a.json']],
+      [{ pattern: 'a.json' }],
+      '["a.json"]',
+      ['a.(jsonc|json)'],
+      ['x.*|a.*'],
     ];
     typed.forEach((value) => {
       test(`cloak.files can be typed as ${JSON.stringify(value)}`, async () => {
@@ -446,7 +464,15 @@ suite('Values in other files', () => {
       );
     });
 
-    const lists = ['zip,token', 'zip, token', 'zip;token', 'zip token', 'zip | token', '/token/i', '|token|'];
+    const lists = [
+      'zip,token',
+      'zip, token',
+      'zip;token',
+      'zip token',
+      'zip | token',
+      '/token/i',
+      '|token|',
+    ];
     lists.forEach((value) => {
       test(`cloak.fileKeys can be typed as ${value}`, async () => {
         await updateFileKeys(value);

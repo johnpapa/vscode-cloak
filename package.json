@@ -48,7 +48,8 @@
   "contributes": {
     "configurationDefaults": {
       "[dotenv]": {
-        "editor.wordBasedSuggestions": "off"
+        "editor.wordBasedSuggestions": "off",
+        "editor.find.seedSearchStringFromSelection": "never"
       }
     },
     "commands": [
@@ -88,6 +89,7 @@
         },
         "cloak.files": {
           "type": "array",
+          "scope": "resource",
           "items": {
             "type": "string"
           },
@@ -98,6 +100,7 @@
         },
         "cloak.fileKeys": {
           "type": "string",
+          "scope": "resource",
           "default": "",
           "markdownDescription": "In the files listed in `#cloak.files#`, hide only the values of names that match this regular expression, such as `password|token|secret|key`. Capitals don't matter. When empty, every value is hidden"
         }

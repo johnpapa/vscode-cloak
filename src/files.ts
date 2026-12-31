@@ -97,7 +97,7 @@ export function getHiddenPartsOf(document: vscode.TextDocument): IHiddenPart[] {
     return [];
   }
   return getHiddenParts(lines, {
-    keys: getFileKeys(),
+    keys: getFileKeys(document.uri),
     hideComments: getHideComments(),
   });
 }
@@ -112,23 +112,31 @@ function withLowerCasePath({ uri, languageId }: vscode.TextDocument) {
 
 function isListed(document: vscode.TextDocument) {
   const lowerCased = withLowerCasePath(document);
-  return getFiles().some((entry) => {
-    const file = entry
-      .replace(/^(?:~|\$\{userHome\}|\$HOME)(?=[\\/])/, homedir())
-      .replace(/^\$\{workspaceFolder\}/, '')
-      .replace(/\\/g, '/')
-      .replace(/\/+$/, '')
-      .toLowerCase();
-    if (!file) {
-      return false;
-    }
-    // A name or a relative path matches in any folder. `/config/a.json` can be a full path, or
-    // start from the open folder
-    const isFull = /^(?:\*\*|[a-z]:)/.test(file);
-    const pattern = isFull ? file : `**/${file.replace(/^(?:\.{0,2}\/)+/, '')}`;
-    // The entry can also be a folder
-    return [pattern, `${pattern}/**`].some(
-      (each) => vscode.languages.match({ pattern: each }, lowerCased) > 0,
-    );
-  });
+  return getFiles(document.uri)
+    .flatMap(toGlobs)
+    .some((pattern) => vscode.languages.match({ pattern }, lowerCased) > 0);
+}
+
+/** The patterns for an entry in `cloak.files`: a name, path, pattern, folder or extension. */
+function toGlobs(entry: string) {
+  const file = entry
+    .replace(/^file:\/\//, '')
+    .replace(/^(?:~|\$\{userHome\}|\$\{env:HOME\}|\$\{?HOME\}?)(?=[\\/])/, homedir())
+    .replace(/^\$\{workspace(?:Folder|Root)\}/, '')
+    .replace(/\\/g, '/')
+    .replace(/\/(?:\.?\/)+/g, '/')
+    .replace(/(.)\/$/, '$1')
+    // `*.(yml|yaml)`
+    .replace(/\(([^()]*\|[^()]*)\)/g, (_, names: string) => `{${names.replace(/\|/g, ',')}}`)
+    .toLowerCase();
+  // A name or a relative path matches in any folder. `/config/a.json` can be a full path, or
+  // start from the open folder
+  const pattern = /^(?:\*\*|[a-z]:)/.test(file)
+    ? file
+    : `**/${file.replace(/^(?:\.{0,2}\/)+/, '')}`;
+  if (pattern === '**/') {
+    return [];
+  }
+  const extension = /^\.?(\w+)$/.exec(file)?.[1];
+  return [pattern, `${pattern}/**`, ...(extension ? [`**/*.${extension}`] : [])];
 }

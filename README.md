@@ -40,6 +40,8 @@ Let's see Cloak in action!
 1. Type `Cloak`
 1. Choose `Cloak: Hide Secrets`
 
+Cloak treats these as `.env` files: names that start with `.env`, such as `.env.local` and `.envrc`, names that end in `.env`, such as `prod.env`, and `.dev.vars`.
+
 To hide values in a file that isn't a `.env` file, see [Hide values in other files](#hide-values-in-other-files).
 
 Now enjoy exploring the rest of the features explained in the docs!
@@ -71,6 +73,7 @@ Cloak can hide values in any text file you list, such as JSON, YAML, INI or XML.
    "cloak.files": ["local.settings.json", "secrets.yaml", "config/*.json"]
    ```
 
+1. Save and close the settings
 1. Press `F1` and choose `Cloak: Hide Secrets`
 
 `Cloak: Show Secrets` brings the values back. `Cloak: Toggle Secrets` and the eye icon in the status bar switch between the two. All of them work on your `.env` files and your listed files together. The eye is closed while secrets are hidden.
@@ -79,14 +82,16 @@ Cloak can hide values in any text file you list, such as JSON, YAML, INI or XML.
 | ------------------------ | -------------------------------------------------------- |
 | `secrets.yaml`           | Every file with that name, in any folder                 |
 | `config/*.json`          | JSON files directly in any folder named `config`         |
+| `config`                 | Every file in any folder named `config`                  |
 | `*.secret.*`             | Names with `.secret.` in them, such as `app.secret.json` |
 | `/Users/me/app/keys.ini` | That one file                                            |
+| `~/.aws/credentials`     | That one file in your home folder                        |
 
 Your list replaces the default one, so keep `local.settings.json` in it if you use that file. To hide only `.env` files, set `cloak.files` to `[]`. A workspace can add files with its own `cloak.files`, but it can't take yours off.
 
 ### Hide only some values
 
-Every value in a listed file is hidden, and the names stay visible. To hide only some values, set `cloak.fileKeys` to the names to look for:
+Every value in a listed file is hidden, and clear names stay visible. To hide only some values, set `cloak.fileKeys` to the names to look for:
 
 ```json
 "cloak.fileKeys": "password|token|secret|key"
@@ -112,20 +117,35 @@ password:
 - It applies to every file in `cloak.files`, but not to `.env` files.
 - Everything under a matching name is hidden too, such as a whole `secrets:` block or `[secrets]` section.
 - Text after a matching word and a space is hidden, as in `password made-up`. This can also hide part of a sentence.
-- The name has to come before its value. If a file keeps them apart, such as `"name": "API_KEY"` above `"value": "..."`, leave `cloak.fileKeys` empty.
+- The name has to come before its value. If a file has the value first, leave `cloak.fileKeys` empty.
+- A workspace can add its own `cloak.fileKeys`, but it can't show what yours hides.
 
-When Cloak can't tell a name from a value, it hides the whole line.
+### Lines that aren't clear
+
+In a listed file, a line stays visible only when Cloak can tell its name from its value, such as `region: east`, `"port": 8080` or `<region>east</region>`. It hides every other line whole, so a mistake hides too much and doesn't show a secret. That means it also hides:
+
+- Names with a space in them, unless they are in quotes
+- Plain text, and most lines of code
+- JSON with everything on one line
+
+To keep such text visible, take the file off `cloak.files`.
 
 ### What Cloak can't hide
 
 **Check these before you share your screen.** VS Code can still show hidden values in:
 
-- The **Outline** panel, for JSON files. Close it
-- An inline diff, on removed lines. Use the side by side view, in a window wide enough for it
-- Search results and peek windows
+- The Find and Search boxes. If you select a hidden value and press `Ctrl+F` or `Cmd+F`, VS Code copies it there
+- The **Outline** panel and the breadcrumbs above the editor, for JSON files and notebooks
+- An inline diff, on removed lines, and a view of all changes at once. Use the side by side view, in a window wide enough for it, and don't press `F7` there
+- Search results, peek windows and the References panel
+- For code files: hovers, suggestions and the **Problems** panel, also from another file that uses the listed one
+- A Markdown preview, and the text and output cells of a notebook
 - Suggestions as you type in a listed file. Cloak turns off word suggestions in `.env` files only, and that needs VS Code 1.106 or later
 - The minimap, if you made it larger
-- The editor, for a split second when you open a file. Open it before you share
+- A file over 50 MB, which VS Code doesn't share with extensions
+- The editor, for a moment when you open a file, restart VS Code, or paste into a large file. Open your files before you share
+
+**Before you disable or uninstall Cloak,** choose `Cloak: Show Secrets`. If you don't, `.env` values stay invisible until you take Cloak's rules, `envKeys` and `envComments`, out of `editor.tokenColorCustomizations` in your settings.
 
 ## Commands
 

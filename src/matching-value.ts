@@ -46,7 +46,7 @@ export function findMatchingValue(text: string, keys: RegExp): IFoundValue | und
   const xml = /^\s*</.test(text)
     ? { attribute: /=\s*(?:"[^"]*"|'[^']*')/.exec(text), checked: 0, isInTag: false }
     : undefined;
-  const separatorPattern = xml ? /[=:>]/g : /=>|[=:]|\{\s*$/g;
+  const separatorPattern = xml ? /[=:>]/g : /(?<!\w)=>|[=:]|\{\s*$/g;
   let separator: RegExpExecArray | null | undefined;
   let wordEnd = -1;
   for (const match of findMatches(text, keys)) {

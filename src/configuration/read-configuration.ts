@@ -47,45 +47,60 @@ export function getHideComments() {
   return readConfiguration<boolean>(Settings.HideComments, false);
 }
 
-/** The files to hide values in, besides `.env` files. */
-export function getFiles() {
-  const files = workspace.getConfiguration(Sections.cloakSection).inspect<unknown>(Settings.Files);
-  // A workspace can add files, but not take the user's off the list
-  return [files?.globalValue ?? files?.defaultValue, files?.workspaceValue].flatMap(toFiles);
+/** The files to hide values in, besides `.env` files. A folder can have a list of its own. */
+export function getFiles(scope?: vscode.Uri) {
+  const files = workspace
+    .getConfiguration(Sections.cloakSection, scope)
+    .inspect<unknown>(Settings.Files);
+  // A workspace or folder can add files, but not take the user's off the list
+  return [
+    files?.globalValue ?? files?.defaultValue,
+    files?.workspaceValue,
+    files?.workspaceFolderValue,
+  ].flatMap(toFiles);
 }
 
-/** Also reads `"a.yaml, b.yaml"` and `{ "a.yaml": true }`, which people type in place of a list. */
+/** Also reads what people type in place of a list, such as `"a.yaml, b.yaml"`. */
 function toFiles(value: unknown): string[] {
   if (typeof value === 'string') {
-    // The whole text too, for a name with a comma in it. Commas in `*.{yaml,yml}` don't count
-    return [value, ...value.split(/[,;](?![^{}]*\})/)].map((file) => file.trim()).filter(Boolean);
+    const isBetweenNames = /\s+(?=\S*[.*/])/; // `a.yaml b.yaml`
+    // The whole text too, for a name with a comma or a space in it. Commas in `*.{yaml,yml}`
+    // don't count
+    return [value, ...value.split(/[,;|\n](?![^{}()]*[})])/), ...value.split(isBetweenNames)]
+      .map((file) => file.replace(/^(?:\s|\[(?=\s*["'])|["'`])+|(?:\s|["'`]\s*\]|["'`])+$/g, ''))
+      .filter(Boolean);
   }
   if (Array.isArray(value)) {
-    return value.filter((file) => typeof file === 'string').flatMap(toFiles);
+    return value.flatMap(toFiles);
   }
-  return isObject(value) ? Object.keys(value).filter((file) => value[file]) : [];
+  // `{ "a.yaml": true }`, or `{ "pattern": "a.yaml" }`
+  return isObject(value)
+    ? Object.entries(value).flatMap(([key, setting]) =>
+        setting === true ? toFiles(key) : toFiles(setting),
+      )
+    : [];
 }
 
-/** The names to look for. Without it, every value is hidden. */
-export function getFileKeys(): RegExp | undefined {
-  const value = readConfiguration<unknown>(Settings.FileKeys, '');
-  if (typeof value !== 'string' || !value.trim()) {
+/**
+ * The names to look for. Without it, every value is hidden. When there is a pattern in the user
+ * settings and in a workspace, both count, so a workspace can't show what the user hides.
+ */
+export function getFileKeys(scope?: vscode.Uri): RegExp | undefined {
+  const setting = workspace
+    .getConfiguration(Sections.cloakSection, scope)
+    .inspect<unknown>(Settings.FileKeys);
+  const values = [
+    setting?.globalValue,
+    setting?.workspaceValue,
+    setting?.workspaceFolderValue,
+  ].filter((value) => value !== undefined);
+  const patterns = values.map(toPattern);
+  if (!patterns.length || patterns.includes('')) {
     return undefined;
   }
-  // `/password/i`, `password, token` and `password | token` are what people type too
-  let keys = value.trim().replace(/^\/(.*)\/[a-z]*$/, '$1');
-  keys = keys
-    .split(/\s*\|\s*|\s*[,;]\s*(?![^{[(]*[}\])])/)
-    .filter(Boolean)
-    .join('|');
-  if (/^[\w\s|-]+$/.test(keys) && /\s/.test(keys)) {
-    keys += `|${keys
-      .trim()
-      .split(/[\s|]+/)
-      .join('|')}`;
-  }
   try {
-    return new RegExp(keys, 'i');
+    patterns.forEach((pattern) => new RegExp(pattern));
+    return new RegExp(patterns.join('|'), 'i');
   } catch (err) {
     // Hiding every value is the safe choice
     Logger.info(
@@ -93,6 +108,24 @@ export function getFileKeys(): RegExp | undefined {
     );
     return undefined;
   }
+}
+
+/** Also reads `/password/i`, `password, token` and `password | token`, which people type too. */
+function toPattern(value: unknown) {
+  if (typeof value !== 'string') {
+    return '';
+  }
+  const pattern = value
+    .trim()
+    .replace(/^\/(.*)\/[a-z]*$/, '$1')
+    .split(/\s*[|\n]\s*|\s*[,;]\s*(?![^{[(]*[}\])])/)
+    .map((part) => part.replace(/^["'`\s]+|["'`\s=:]+$/g, ''))
+    .filter(Boolean)
+    .join('|');
+  // `password token` can be one name or two
+  return /\s/.test(pattern) && /^[\w\s|-]+$/.test(pattern)
+    ? [pattern, ...pattern.split(/[\s|]+/)].join('|')
+    : pattern;
 }
 
 const hasCloakRule = (rules: any[]) =>

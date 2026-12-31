@@ -46,6 +46,7 @@ suite('Settings', () => {
   teardown(async () => {
     await config().update(colors, undefined, Workspace);
     await config().update('cloak.files', undefined, Workspace);
+    await config().update('cloak.fileKeys', undefined, Workspace);
   });
   suiteTeardown(async () => {
     await config().update(colors, undefined, Global);
@@ -181,6 +182,17 @@ suite('Settings', () => {
     assert.strictEqual(await look('mine.json', '"a": 1'), '"a": *');
     assert.strictEqual(await look('theirs.json', '"a": 1'), '"a": *');
     assert.strictEqual(await look('local.settings.json', '"a": 1'), '"a": 1');
+  });
+
+  test('a workspace can add to cloak.fileKeys but not show what the user hides', async () => {
+    const text = '"a": 1\n"b": 2\n"c": 3';
+    await updateFiles(['mine.json']);
+    await updateFileKeys('^a$');
+    await config().update('cloak.fileKeys', '^b$', Workspace);
+    await executeCommand(Commands.hideSecrets);
+    assert.strictEqual(await look('mine.json', text), '"a": *\n"b": *\n"c": 3');
+    await updateFileKeys('');
+    assert.strictEqual(await look('mine.json', text), '"a": *\n"b": *\n"c": *');
   });
 
   test('a scope setting that changes while secrets are hidden takes effect', async () => {

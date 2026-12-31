@@ -24,21 +24,29 @@ export interface IHideOptions {
   /** Hide only the values of names that match. Without it, every value is hidden. */
   keys?: RegExp;
   hideComments: boolean;
+  /** Leave lines without a clear name visible, such as notes, unless a name that matches is near. */
+  showUnclear?: boolean;
 }
 
 // `"name":`, `name: ` or `name =`. A colon after a name without quotes needs a space or a quote
 // after it, so that `https://` isn't taken for a name.
 const namePattern =
-  /^(?:"(?:\\.|[^"\\])*"\s*(?:=>|[:=])|'(?:\\.|[^'\\])*'\s*(?:=>|[:=])|[^\s"'`=:,{[(][^"'`=:]*(?:=>|=|:(?=\s|$|["'])))/;
+  /^(?:"(?:\\.|[^"\\])*"\s*(?:=>|[:=])|'(?:\\.|[^'\\])*'\s*(?:=>|[:=])|[^\s"'`=:,{[(][^"'`=:]*(?:(?<=\s)=>|=|:(?=\s|$|["'])))/;
 // The start of a comment, or XML text, can put a value in the name: `made-up # note: old`
 const unclearName = /^[^"'].*(?:\s(?:#|\/\/|;|--)|[<>](?!$|=$))|^[<>]/;
 // One word, such as `api.key`, also after words such as `export`. In `correct horse=made-up` or
 // `login with made-up failed: timeout`, what comes first can be a value
 const clearName =
-  /^(?:(?:export|set|setx|env|arg|let|const|var|val|local|global|readonly|declare|typeset|static|final|public|private|protected|string|int|bool)\s+)*[^\s,;|&!%^()<>{}]+\s*[+?!]?(?:=>|[=:])$/i;
+  /^(?:(?:export|set|setx|env|arg|let|const|var|val|local|global|readonly|declare|typeset|static|final|public|private|protected|string|int|bool)\s+)*[^\s,;|&!%^()<>{}]+(?:\s*|[+?])(?:=>|[=:])$/i;
+// A value of its own, such as `Server=a;Password=made-up`
+const connectionString = /^[^;=:"']*=[^;=]*;\s*[\w ]+=/;
 const xmlName = /^<[^\s<>]+\s+[^\s<>]+\s*=$/;
 // Not `//registry.npmjs.org/:_authToken=` or `--password`, which hold values
 const commentPattern = /^\s*(#+|\/\/(?!\S*\/:_?\w+\s*=)|;|--(?=\s|$))/;
+// A line with only words, which isn't a clear name such as `password:`
+const label = /^\s*[a-z][\w.-]*(?:(?: [\w.()-]+){0,4}\s*|(?: [\w.()-]+){1,4}\s*[:?])$/i;
+// One word or text in quotes, such as `- east` or `"east",`
+const listItem = /^\s*(?:- +)?(?:"[^"]*"|'[^']*'|[\w./@+-]+)\s*,?\s*$/;
 // Where the value is when a line above has the name
 const valueName = /^[\s"'{<,-]*(?:value|val|default|string|text|content|data)\b/i;
 const onlyPunctuation = /^[\s{}[\](),;]*$/;
@@ -75,8 +83,10 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
   let openTag: { name: string; depth: number } | undefined;
   let headingIndent = -1;
   let expectsBracket = false;
+  let hasPlainList = false; // The name above doesn't match, and its list goes on below
   let mayGoOn = false; // Until a line that is clearly about something else
   let valueIsBelow = false; // `name: API_KEY`, with `value: made-up` on a later line
+  let labelIsAbove = false; // `API token`, with its value on the next line
   let previous = '';
 
   /** Looks for a value that goes on below, in a line that is hidden along with its name. */
@@ -132,7 +142,7 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
       marks.push(commentPattern.exec(lines[i])![0].length);
       inside.push(lines[i].slice(marks[i - from]));
     }
-    getHiddenParts(inside, options).forEach((part) =>
+    getHiddenParts(inside, { ...options, showUnclear: !options.hideComments }).forEach((part) =>
       commentStarts.set(from + part.line, part.start + marks[part.line]),
     );
     commentsReadTo = from + inside.length - 1;
@@ -143,11 +153,16 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
       previous = '';
       return;
     }
+    if (labelIsAbove) {
+      hide(line, 0);
+    }
+    labelIsAbove = label.test(text) && (!keys || hasMatch(text, keys));
     const above = previous;
     previous = text;
     if (heredocEnd) {
       if (text.trim() === heredocEnd) {
         heredocEnd = '';
+        labelIsAbove = false;
       } else if (/@$/.test(heredocEnd) && text.trimStart().startsWith(heredocEnd)) {
         hide(line, 0);
         heredocEnd = '';
@@ -241,7 +256,9 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
       if (isComment && line > commentsReadTo) {
         readComments(line);
       }
-      const start = isComment ? commentStarts.get(line) : findMatchingValue(text, keys)?.hideFrom;
+      const isNote = options.hideComments && /^\s*(?:\/\*|<!--)/.test(text);
+      const asideStart = isNote ? 0 : findMatchingValue(text, keys)?.hideFrom;
+      const start = isComment ? commentStarts.get(line) : asideStart;
       if (start !== undefined) {
         hide(line, start);
       }
@@ -250,12 +267,21 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
       return;
     }
 
-    // What follows a name that matches belongs to it, until a line that is clearly something else
-    if (mayGoOn) {
-      mayGoOn = !heading && !isOtherLine(text);
-      if (mayGoOn) {
-        hide(line, 0);
-        follow(text, line);
+    // A line stays visible only with a clear name. What follows a name that matches belongs to it,
+    // until such a line
+    if (keys) {
+      if (heading || isOtherLine(text)) {
+        mayGoOn = false;
+        const value = text.slice(findValue(text)?.valueStart ?? text.length).trim();
+        hasPlainList = onlyPunctuation.test(text) ? hasPlainList : /^[[{(]?$/.test(value);
+      } else {
+        const isInPlainList = hasPlainList && listItem.test(text) && !hasMatch(text, keys);
+        if (mayGoOn) {
+          follow(text, line);
+        }
+        if (mayGoOn || !(options.showUnclear || isInPlainList)) {
+          hide(line, 0);
+        }
       }
     }
     expectsBracket = false;
@@ -275,12 +301,12 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
     }
     let found = keys ? findMatchingValue(text, keys) : findValue(text);
     if (keys) {
-      if (hasMatch(text, keys)) {
-        mayGoOn = true;
-        valueIsBelow = namesValueBelow(text, keys);
-      } else if (valueIsBelow && valueName.test(text)) {
+      if (valueIsBelow && valueName.test(text)) {
         found = findValue(text);
         mayGoOn = true;
+      } else if (hasMatch(text, keys)) {
+        mayGoOn = true;
+        valueIsBelow = namesValueBelow(text, keys);
       } else if (/^\s*(?:- |[}\]]|<\/|["'<]?(?:name|key)\b)/i.test(text)) {
         valueIsBelow = false;
       }
@@ -356,6 +382,7 @@ function findValue(text: string): IFoundValue | undefined {
   }
   const valueStart = indent + name.length;
   const isUnclear =
+    connectionString.test(text) ||
     (!/^["']/.test(name) &&
       (unclearName.test(name) || !clearName.test(name)) &&
       !xmlName.test(name)) ||
