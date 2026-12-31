@@ -1,3 +1,4 @@
+import { homedir } from 'os';
 import * as vscode from 'vscode';
 import {
   envValuesAreHiddenInFull,
@@ -6,10 +7,10 @@ import {
   getHideComments,
   secretsAreHidden,
 } from './configuration';
+import { refreshHiddenSecrets } from './commands';
 import { getHiddenEnvParts } from './env-text';
 import { getHiddenParts, IHiddenPart } from './hidden-text';
-import { Logger } from './logging';
-import { extensionShortName, Sections } from './models';
+import { extensionShortName, Sections, Settings } from './models';
 import { updateStatusBar } from './statusbar';
 
 /**
@@ -23,7 +24,11 @@ import { updateStatusBar } from './statusbar';
 const envFiles: vscode.DocumentSelector = [
   { language: 'dotenv' },
   { language: 'env' },
-  { pattern: '**/{.env,.env.*,*.env}' },
+  { pattern: '**/{.env*,*.env,.dev.vars*}' },
+  {
+    pattern:
+      '**/*.env.{local,example,sample,template,dev,development,test,staging,prod,production,bak}',
+  },
 ];
 let hiddenDecoration: vscode.TextEditorDecorationType | undefined;
 
@@ -41,6 +46,14 @@ export function watchFiles(context: vscode.ExtensionContext) {
     vscode.workspace.onDidOpenTextDocument(updateEditorsOf),
     vscode.workspace.onDidChangeTextDocument(({ document }) => updateEditorsOf(document)),
     vscode.workspace.onDidChangeConfiguration((event) => {
+      const scopes = [
+        Settings.EnvironmentKeys,
+        Settings.EnvironmentComments,
+        Settings.HideComments,
+      ];
+      if (scopes.some((name) => event.affectsConfiguration(`${extensionShortName}.${name}`))) {
+        void refreshHiddenSecrets();
+      }
       if (
         event.affectsConfiguration(extensionShortName) ||
         event.affectsConfiguration(Sections.editorTokenColorCustomizationSection)
@@ -74,44 +87,48 @@ export function getHiddenPartsOf(document: vscode.TextDocument): IHiddenPart[] {
     return [];
   }
   const lines = document.getText().split(/\r\n|\r|\n/);
-  if (vscode.languages.match(envFiles, document) > 0 && envValuesAreHiddenInFull()) {
+  if (
+    vscode.languages.match(envFiles, withLowerCasePath(document)) > 0 &&
+    envValuesAreHiddenInFull()
+  ) {
     return getHiddenEnvParts(lines, getHideComments());
   }
   if (!isListed(document)) {
     return [];
   }
   return getHiddenParts(lines, {
-    keys: readKeys(),
+    keys: getFileKeys(),
     hideComments: getHideComments(),
   });
 }
 
-function isListed(document: vscode.TextDocument) {
-  const { uri, languageId } = document;
-  // Capitals don't matter, because on Windows and macOS they don't. VS Code itself writes `c:`
-  // for a drive that people list as `C:`.
-  const path = uri.path.toLowerCase();
-  const lowerCased = { uri: uri.with({ path }), languageId } as vscode.TextDocument;
-  return getFiles().some((entry) => {
-    const file = entry.trim().replace(/\\/g, '/').toLowerCase();
-    // A name or a relative path matches in any folder
-    const pattern = /^(?:\/|\*\*|[a-z]:)/.test(file) ? file : `**/${file.replace(/^\.\//, '')}`;
-    return vscode.languages.match({ pattern }, lowerCased) > 0;
-  });
+/**
+ * Capitals don't matter, because on Windows and macOS they don't. VS Code itself writes `c:`
+ * for a drive that people list as `C:`.
+ */
+function withLowerCasePath({ uri, languageId }: vscode.TextDocument) {
+  return { uri: uri.with({ path: uri.path.toLowerCase() }), languageId } as vscode.TextDocument;
 }
 
-function readKeys() {
-  const keys = getFileKeys();
-  if (!keys) {
-    return undefined;
-  }
-  try {
-    return new RegExp(keys, 'i');
-  } catch (err) {
-    // Hiding every value is the safe choice
-    Logger.info(
-      `${extensionShortName}: cloak.fileKeys is not valid, so every value is hidden. ${err}`,
+function isListed(document: vscode.TextDocument) {
+  const lowerCased = withLowerCasePath(document);
+  return getFiles().some((entry) => {
+    const file = entry
+      .replace(/^(?:~|\$\{userHome\}|\$HOME)(?=[\\/])/, homedir())
+      .replace(/^\$\{workspaceFolder\}/, '')
+      .replace(/\\/g, '/')
+      .replace(/\/+$/, '')
+      .toLowerCase();
+    if (!file) {
+      return false;
+    }
+    // A name or a relative path matches in any folder. `/config/a.json` can be a full path, or
+    // start from the open folder
+    const isFull = /^(?:\*\*|[a-z]:)/.test(file);
+    const pattern = isFull ? file : `**/${file.replace(/^(?:\.{0,2}\/)+/, '')}`;
+    // The entry can also be a folder
+    return [pattern, `${pattern}/**`].some(
+      (each) => vscode.languages.match({ pattern: each }, lowerCased) > 0,
     );
-    return undefined;
-  }
+  });
 }

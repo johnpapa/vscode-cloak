@@ -6,7 +6,12 @@ import * as vscode from 'vscode';
 import { getHiddenPartsOf } from '../../files';
 import { getStatusBarItem } from '../../statusbar';
 import { Commands, getExtension, ISettings, TextMateScopeDefaults } from '../../models';
-import { updateEnvironmentKeys, updateFileKeys, updateFiles } from '../../configuration';
+import {
+  getTextMateRules,
+  updateEnvironmentKeys,
+  updateFileKeys,
+  updateFiles,
+} from '../../configuration';
 import { executeCommand } from './lib/constants';
 import { show } from './lib/show';
 import { setupTestSuite, teardownTestSuite } from './lib/setup-teardown-test-suite';
@@ -122,7 +127,16 @@ suite('Settings', () => {
   suite('.env files', () => {
     test('every value is hidden, whatever the file is called', async () => {
       await executeCommand(Commands.hideSecrets);
-      for (const file of ['.env', '.env.local', 'prod.env']) {
+      for (const file of [
+        '.env',
+        '.env.local',
+        'prod.env',
+        '.envrc',
+        '.env-local',
+        '.ENV.x',
+        '.dev.vars',
+        'a.env.prod',
+      ]) {
         assert.strictEqual(await look(file, 'A="b\nc="\nD=(e)'), 'A=**\n***\nD=***', file);
       }
       assert.strictEqual(await look('notes.txt', 'A=b'), 'A=b');
@@ -167,6 +181,26 @@ suite('Settings', () => {
     assert.strictEqual(await look('mine.json', '"a": 1'), '"a": *');
     assert.strictEqual(await look('theirs.json', '"a": 1'), '"a": *');
     assert.strictEqual(await look('local.settings.json', '"a": 1'), '"a": 1');
+  });
+
+  test('a scope setting that changes while secrets are hidden takes effect', async () => {
+    await executeCommand(Commands.hideSecrets);
+    await updateEnvironmentKeys('my.scope');
+    const start = Date.now();
+    const scope = () => getTextMateRules().find((rule) => rule.name === 'envKeys')?.scope;
+    while (scope() !== 'my.scope' && Date.now() - start < 1500) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.strictEqual(scope(), 'my.scope');
+  });
+
+  test('Restore Default Scopes takes the settings out, so they follow the defaults', async () => {
+    await updateEnvironmentKeys('my.scope');
+    await executeCommand(Commands.restoreDefaultScopes);
+    assert.strictEqual(
+      vscode.workspace.getConfiguration('cloak').inspect('environmentKeys')?.globalValue,
+      undefined,
+    );
   });
 
   test('the status bar says whether secrets are hidden', async () => {

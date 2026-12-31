@@ -29,11 +29,11 @@ export async function updateEditorTokenColorCustomization(colorCustomizations: o
     );
 }
 
-export async function updateEnvironmentKeys(envKeys: string) {
+export async function updateEnvironmentKeys(envKeys: string | undefined) {
   return await updateGlobalConfiguration<string>(Settings.EnvironmentKeys, envKeys);
 }
 
-export async function updateEnvironmentComments(envComments: string) {
+export async function updateEnvironmentComments(envComments: string | undefined) {
   return await updateGlobalConfiguration<string>(Settings.EnvironmentComments, envComments);
 }
 

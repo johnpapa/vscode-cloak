@@ -9,7 +9,7 @@ import {
   secretsAreHidden,
   toRules,
 } from './configuration';
-import { TextMateRulesNames, TextMateScopeDefaults } from './models';
+import { TextMateRulesNames } from './models';
 
 const hiddenColor = '#19354900';
 
@@ -30,8 +30,9 @@ function isCloakRuleName(name: string) {
 }
 
 export async function restoreDefaultScopesHandler() {
-  await updateEnvironmentKeys(TextMateScopeDefaults.envKeys);
-  await updateEnvironmentComments(TextMateScopeDefaults.envComments);
+  // Without a value, the settings follow the defaults, also when a later version changes them
+  await updateEnvironmentKeys(undefined);
+  await updateEnvironmentComments(undefined);
 }
 
 export async function toggleSecretsHandler() {
@@ -58,6 +59,16 @@ export async function hideSecretsHandler() {
     });
   }
   await replaceCloakRules(rules);
+}
+
+/** Brings the hidden colors in line with settings that changed while secrets are hidden. */
+export async function refreshHiddenSecrets() {
+  const isHiddenByUser = toRules(getUserColorCustomizations().textMateRules).some(
+    (rule) => rule?.name === TextMateRulesNames.envKeys,
+  );
+  if (isHiddenByUser) {
+    await hideSecretsHandler();
+  }
 }
 
 export async function showSecretsHandler() {

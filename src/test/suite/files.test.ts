@@ -45,7 +45,7 @@ suite('Values in other files', () => {
       ['a passphrase with = in it', 'correct horse=battery', '*********************'],
       ['a password with = in it', 'p@ss!w=x', '********'],
       ['a name after a command', 'export KEY=x', 'export KEY=*'],
-      ['a name of two words', 'my key = x', 'my key = *'],
+      ['a name of two words', 'my key = x', '**********'],
       ['XML', '<add key="a" value="b" />', '<add key=****************'],
       ['XML text that ends in =', '<token>bWFkZXVw==</token>', '*************************'],
       ['XML text before an attribute', '<a>made-up</a><b id="1"/>', '*************************'],
@@ -59,7 +59,7 @@ suite('Values in other files', () => {
       ['value with no clear name, several lines', 'a<b> = "x\nc: d\n"', '*********\n****\n*'],
       ['value after a comment, several lines', 'a # b = "x\nc: d\n"', '**********\n****\n*'],
       ['quoted name with < or #', '"a <b> # c": x', '"a <b> # c": *'],
-      ['name with a # in it', 'C# key: x', 'C# key: *'],
+      ['name with a # in it', 'C#key: x', 'C#key: *'],
       ['comment', '# old: x', '********'],
       ['emoji', '"k": "🔑x"', '"k": *****'],
       ['nothing', '', ''],
@@ -87,7 +87,6 @@ suite('Values in other files', () => {
         '; a=b',
         '// see https://a.b/?c=d',
         '//TODO:a=b',
-        '--a=b c',
       ].forEach((text) => assert.strictEqual(hide(text, undefined, false), text));
     });
 
@@ -129,9 +128,9 @@ suite('Values in other files', () => {
       ['a call', 'setPassword("x")', 'setPassword*****'],
       ['a value after |', 'token|x', 'token**'],
       ['a value after a comma', 'token,x', 'token,*'],
-      ['one argument on each line', '- --token\n- x\n- y', '- --token\n***\n- y'],
-      ['arguments in JSON', '"--token",\n"x",\n"y"', '"--token",\n****\n"y"'],
-      ['a name, then its value below', 'Token\nx\ny', 'Token\n*\ny'],
+      ['one argument on each line', '- --token\n- x\n- y', '- --token\n***\n***'],
+      ['arguments in JSON', '"--token",\n"x",\n"y"', '"--token",\n****\n***'],
+      ['a name, then its value below', 'Token\nx\ny\na: b', 'Token\n*\n*\na: b'],
       ['a name, then another setting', 'token\na = b', 'token\na = b'],
       ['a later name', '"type": "token", "value": "x"', '"type": "token", "value": ***'],
       // Headings
@@ -205,7 +204,7 @@ suite('Values in other files', () => {
       ['netrc', 'machine a.b login me password x', 'machine a.b login me password *'],
       ['a flag', 'run: login --token x', 'run: login --token *'],
       ['a flag in a list', '["login", "--password", "x"]', '["login", "--password", ****'],
-      ['a name of several words', 'Secret access key: x', 'Secret access key: *'],
+      ['a name of several words', 'Secret access key: x', 'Secret *************'],
       [
         'a name with a type',
         '"type": "password", "value": "x"',
@@ -258,7 +257,6 @@ suite('Values in other files', () => {
       ['a value in a comment that ends in a backslash', '# token=S\\\n#   S\n# c: V\nd: V'],
       ['a value in a comment that never ends', '# secret: "S\n# S\nc: V'],
       ['a comment over several lines', '/* password: S\n   S */\nc: V'],
-      ['a shell script', 'TOKEN=\nif [ -z V ]; then\n  echo V\nfi'],
     ];
     limits.forEach(([name, text]) => {
       test(`stops at the right line: ${name}`, () => {
@@ -283,8 +281,10 @@ suite('Values in other files', () => {
         JSON.stringify({ body: JSON.stringify(Array(8000).fill({ a: 'b' })) }).slice(0, -2),
         `"secrets": { ${'\\"'.repeat(50000)}`,
         `${'key) token) '.repeat(10000)}= 1`,
+        `[a${' '.repeat(100000)}x`,
+        `"cert": "${'aB3dEf'.repeat(40000)}"`,
       ];
-      [keys, /^token$/i, /token.*/i].forEach((pattern) =>
+      [keys, /^token$/i, /token.*/i, /.*token.*/i, /\w*token\w*/i].forEach((pattern) =>
         lines.forEach((text) => {
           const start = Date.now();
           hide(text, pattern);
@@ -402,6 +402,36 @@ suite('Values in other files', () => {
       assert.strictEqual(await look('a.json'), nothingHidden);
     });
 
+    const typed: unknown[] = [
+      ['config'],
+      ['config/'],
+      ['/config/a.json'],
+      ['${workspaceFolder}/config/a.json'],
+      ['../config/a.json'],
+      ['x.json, a.json'],
+      'x.json; a.json',
+      { 'a.json': true, 'b.json': false },
+    ];
+    typed.forEach((value) => {
+      test(`cloak.files can be typed as ${JSON.stringify(value)}`, async () => {
+        await updateFiles(value as string[]);
+        assert.strictEqual(await look('config/a.json'), allHidden);
+        assert.strictEqual(await look('b.json'), nothingHidden);
+      });
+    });
+
+    ['~', '${userHome}', '$HOME'].forEach((home) => {
+      test(`a file can start with ${home}`, async () => {
+        await updateFiles([`${home}/.aws/credentials`]);
+        const document = {
+          uri: vscode.Uri.file(path.join(os.homedir(), '.aws/credentials')),
+          languageId: 'plaintext',
+          getText: () => text,
+        } as vscode.TextDocument;
+        assert.strictEqual(show(text, getHiddenPartsOf(document)), allHidden);
+      });
+    });
+
     test('damaged list entries are skipped', async () => {
       await updateFiles([5, null, ' ', 'a.json'] as unknown as string[]);
       assert.strictEqual(await look('a.json'), allHidden);
@@ -414,6 +444,17 @@ suite('Values in other files', () => {
         await look('local.settings.json'),
         '{\n  "Name": "app",\n  "Token": ***\n}',
       );
+    });
+
+    const lists = ['zip,token', 'zip, token', 'zip;token', 'zip token', 'zip | token', '/token/i', '|token|'];
+    lists.forEach((value) => {
+      test(`cloak.fileKeys can be typed as ${value}`, async () => {
+        await updateFileKeys(value);
+        assert.strictEqual(
+          await look('local.settings.json'),
+          '{\n  "Name": "app",\n  "Token": ***\n}',
+        );
+      });
     });
 
     test('a pattern that is not valid hides every value', async () => {

@@ -1,5 +1,12 @@
 import * as vscode from 'vscode';
-import { Sections, Settings, TextMateRulesNames, TextMateScopeDefaults } from '../models';
+import { Logger } from '../logging';
+import {
+  extensionShortName,
+  Sections,
+  Settings,
+  TextMateRulesNames,
+  TextMateScopeDefaults,
+} from '../models';
 
 const { workspace } = vscode;
 
@@ -40,25 +47,52 @@ export function getHideComments() {
   return readConfiguration<boolean>(Settings.HideComments, false);
 }
 
-/** `"a.yaml"` or `"a.yaml, b.yaml"` in place of a list. Commas in `*.{yaml,yml}` don't count. */
-function splitFiles(files: string) {
-  return files.split(/,(?![^{}]*\})/);
-}
-
 /** The files to hide values in, besides `.env` files. */
 export function getFiles() {
   const files = workspace.getConfiguration(Sections.cloakSection).inspect<unknown>(Settings.Files);
   // A workspace can add files, but not take the user's off the list
-  return [files?.globalValue ?? files?.defaultValue, files?.workspaceValue]
-    .flatMap((list) =>
-      typeof list === 'string' ? splitFiles(list) : Array.isArray(list) ? list : [],
-    )
-    .filter((file): file is string => typeof file === 'string' && !!file.trim());
+  return [files?.globalValue ?? files?.defaultValue, files?.workspaceValue].flatMap(toFiles);
 }
 
-export function getFileKeys() {
-  const keys = readConfiguration<unknown>(Settings.FileKeys, '');
-  return typeof keys === 'string' ? keys : '';
+/** Also reads `"a.yaml, b.yaml"` and `{ "a.yaml": true }`, which people type in place of a list. */
+function toFiles(value: unknown): string[] {
+  if (typeof value === 'string') {
+    // The whole text too, for a name with a comma in it. Commas in `*.{yaml,yml}` don't count
+    return [value, ...value.split(/[,;](?![^{}]*\})/)].map((file) => file.trim()).filter(Boolean);
+  }
+  if (Array.isArray(value)) {
+    return value.filter((file) => typeof file === 'string').flatMap(toFiles);
+  }
+  return isObject(value) ? Object.keys(value).filter((file) => value[file]) : [];
+}
+
+/** The names to look for. Without it, every value is hidden. */
+export function getFileKeys(): RegExp | undefined {
+  const value = readConfiguration<unknown>(Settings.FileKeys, '');
+  if (typeof value !== 'string' || !value.trim()) {
+    return undefined;
+  }
+  // `/password/i`, `password, token` and `password | token` are what people type too
+  let keys = value.trim().replace(/^\/(.*)\/[a-z]*$/, '$1');
+  keys = keys
+    .split(/\s*\|\s*|\s*[,;]\s*(?![^{[(]*[}\])])/)
+    .filter(Boolean)
+    .join('|');
+  if (/^[\w\s|-]+$/.test(keys) && /\s/.test(keys)) {
+    keys += `|${keys
+      .trim()
+      .split(/[\s|]+/)
+      .join('|')}`;
+  }
+  try {
+    return new RegExp(keys, 'i');
+  } catch (err) {
+    // Hiding every value is the safe choice
+    Logger.info(
+      `${extensionShortName}: cloak.fileKeys is not valid, so every value is hidden. ${err}`,
+    );
+    return undefined;
+  }
 }
 
 const hasCloakRule = (rules: any[]) =>

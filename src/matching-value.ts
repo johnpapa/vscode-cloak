@@ -20,17 +20,24 @@ interface IMatch {
   end: number;
 }
 
-// Text between a match and `:` or `=` that is still part of the name, as in `token for the app:`
-const restOfName = /^["'\])]?[A-Za-z _-]*["'\])]?\s*$/;
+// Text between a match and `:` or `=` that is still part of a name in quotes
+const restOfName = /^[^"'`]*["'`]\s*$/;
 
 // Text between a match and the `:` or `=` of a later name: `"password", "value":`
-const laterName = /^["'`]\s*,\s*(?:"[\w .-]*"|'[\w .-]*')\s*$|^\s*,\s*[\w.-]+\s*$/;
-// A name on its own line: `"--password",` or `- password`
-const bareName = /^[\s*#>-]*["'`]?[-@$]*[\w.-]+(?: [\w.-]+){0,2}["'`]?\s*,?\s*$/;
+const laterName = /^["'`]\s*,\s*(?:"[\w .-]*"|'[\w .-]*')\s*$/;
+// `name: API_KEY` or `<key>API_KEY</key>`, up to the match. The value has a name of its own
+const nameOfValue =
+  /^[\s"'{<-]*(?:name|key|id|variable|field|parameter)["'>]?\s*[:=]?\s*["']?[\w.$-]*$/i;
 
-/** Whether a line is only a name that matches, so its value can be on the next line. */
-export function isBareName(text: string, keys: RegExp) {
-  return text.length <= 200 && bareName.test(text) && findMatches(text, keys).length > 0;
+export function hasMatch(text: string, keys: RegExp) {
+  return findMatches(text, keys).length > 0;
+}
+
+/** Whether a line only says which name a value on another line has. */
+export function namesValueBelow(text: string, keys: RegExp) {
+  return findMatches(text, keys).some(
+    ({ start }) => start <= 100 && nameOfValue.test(text.slice(0, start)),
+  );
 }
 
 /** The value of the first name that matches, if there is one. */
@@ -69,6 +76,9 @@ export function findMatchingValue(text: string, keys: RegExp): IFoundValue | und
 
 /** The name inside a heading such as `[secrets]` or `[[secrets.db]]`, if the line is one. */
 export function getHeading(text: string) {
+  if (text.length > 1000) {
+    return undefined;
+  }
   return /^\s*\[{1,2}\s*([^\s[\],][^[\],]*?)\s*\]{1,2}\s*(?:[#;].*)?$/.exec(text)?.[1];
 }
 
@@ -92,8 +102,13 @@ function findMatches(text: string, keys: RegExp): IMatch[] {
   };
 
   const everyMatch = new RegExp(keys.source, `${keys.flags.replace('g', '')}g`);
-  for (const match of text.matchAll(everyMatch)) {
-    matches.push({ start: match.index, end: match.index + match[0].length });
+  // In parts, because a pattern such as `.*password` takes too long on a long line
+  const [size, step] = text.length > 1000 ? [500, 300] : [1000, 1000];
+  for (let from = 0; from < text.length; from += step) {
+    for (const match of text.slice(from, from + size).matchAll(everyMatch)) {
+      const start = from + match.index;
+      matches.push({ start, end: start + match[0].length });
+    }
   }
   for (const { 0: word, index } of text.matchAll(/[^\s"'`=:,;<>(){}[\]]+/g)) {
     add(word, index);
@@ -147,6 +162,8 @@ function findValueAfter(
   }
 
   const isFlag = /(?:^|[\s"'])--?[\w-]*$/.test(text.slice(Math.max(0, start - 50), start));
+  // At the end of the line, `:` or `{` still says that the value is below
+  const isLast = separator && !text.slice(separator.index + separator[0].length).trim();
   const isName = !!separator && isPartOfName(text, end, separator, isFlag);
   if (!xml?.isInTag && !isName) {
     // `password made-up`, or `"--password", "made-up"` in a list of arguments
@@ -155,14 +172,12 @@ function findValueAfter(
     );
     const from = wordEnd + (gap?.[0].length ?? 0);
     if (gap && /[^\s"'`{}[\](),;]/.test(text.slice(from))) {
-      return { hideFrom: from, valueStart: from };
+      return { hideFrom: from, valueStart: isLast ? valueStart : from };
     }
     // `define('PASSWORD', 'made-up')` or `password|made-up`: unclear, so hide what comes after
     const rest = text.slice(wordEnd);
     if (/[^\s"'`{}[\](),;:=<>/]/.test(rest)) {
       const after = wordEnd + /^["'`]?\s*(?:,\s*)?/.exec(rest)![0].length;
-      // At the end of the line, `:` or `{` still says that the value is below
-      const isLast = separator && !text.slice(separator.index + separator[0].length).trim();
       return { hideFrom: after, valueStart: isLast ? valueStart : after };
     }
   }
@@ -187,9 +202,35 @@ function isPartOfName(text: string, end: number, separator: RegExpExecArray, isF
   if (!isFlag && laterName.test(between)) {
     return true; // A later name on the same line: `"type": "password", "value": "made-up"`
   }
-  return (
-    between.length <= 200 &&
-    restOfName.test(between) &&
-    (separator[0] === '=' ? /\s$/.test(between) && !/^=/.test(after) : /^(?:\s|["']|$)/.test(after))
-  );
+  // Only text in quotes can go on after the matching word: `"token for the app": "made-up"`
+  return between.length <= 200 && restOfName.test(between) && isQuoted(text, end);
+}
+
+let quoted: { text: string; parts: [number, number][] } | undefined;
+
+/** Whether a place in a line is inside quotes. Keeps the last line, for its next match. */
+function isQuoted(text: string, at: number) {
+  if (quoted?.text !== text) {
+    quoted = { text, parts: [] };
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] === '"' || text[i] === "'") {
+        const end = findQuote(text, text[i], i + 1);
+        if (end < 0) {
+          break;
+        }
+        quoted.parts.push([i, end]);
+        i = end;
+      }
+    }
+  }
+  let [low, high] = [0, quoted.parts.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (quoted.parts[middle][1] < at) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  return low < quoted.parts.length && quoted.parts[low][0] < at;
 }

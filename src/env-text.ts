@@ -1,3 +1,4 @@
+import { findQuote } from './find-quote';
 import { IHiddenPart } from './hidden-text';
 
 /**
@@ -13,6 +14,7 @@ export function getHiddenEnvParts(lines: string[], hideComments: boolean): IHidd
   const hidden: IHiddenPart[] = [];
   let closingQuote = '';
   let inKeyBlock = false;
+  let continues = false;
   const closesBelow = findLastLines(lines);
 
   lines.forEach((text, line) => {
@@ -21,6 +23,8 @@ export function getHiddenEnvParts(lines: string[], hideComments: boolean): IHidd
       if (hasQuote(text, closingQuote)) {
         closingQuote = '';
       }
+    } else if (continues) {
+      continues = text.trimEnd().endsWith('\\');
     } else if (inKeyBlock) {
       inKeyBlock = !keyBlockEnd.test(text);
     } else if (/^\s*#/.test(text)) {
@@ -30,17 +34,19 @@ export function getHiddenEnvParts(lines: string[], hideComments: boolean): IHidd
     } else {
       start = findValue(text);
       const value = text.slice(start).trim();
-      const quote = /^["'`]/.exec(value)?.[0];
+      const opening = /^\$?("{3}|'{3}|["'`])/.exec(value);
+      const quote = opening?.[1];
       // `'C:\dir\'` ends here. In double quotes, \" ends the value only if nothing below does
-      const endsInQuote = !!quote && value.length > 1 && value.endsWith(quote);
+      const endsInQuote = !!quote && value.length > opening![0].length && value.endsWith(quote);
       const isOpen =
         !!quote &&
-        !hasQuote(value.slice(1), quote) &&
+        !hasQuote(value.slice(opening![0].length), quote) &&
         !(endsInQuote && (quote === "'" || closesBelow(quote) <= line));
       if (quote && isOpen) {
         closingQuote = quote;
       } else {
         inKeyBlock = keyBlockStart.test(value) && !keyBlockEnd.test(value);
+        continues = !quote && value.endsWith('\\');
       }
     }
 
@@ -77,12 +83,5 @@ function findLastLines(lines: string[]) {
 }
 
 function hasQuote(text: string, quote: string) {
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === '\\') {
-      i++;
-    } else if (text[i] === quote) {
-      return true;
-    }
-  }
-  return false;
+  return findQuote(text, quote, 0) >= 0;
 }
