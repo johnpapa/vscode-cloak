@@ -78,14 +78,14 @@ Cloak can hide values in any text file you list, such as JSON, YAML, INI or XML.
 
 `Cloak: Show Secrets` brings the values back. `Cloak: Toggle Secrets` and the eye icon in the status bar switch between the two. All of them work on your `.env` files and your listed files together. The eye is closed while secrets are hidden.
 
-| Entry                    | Matches                                                  |
-| ------------------------ | -------------------------------------------------------- |
-| `secrets.yaml`           | Every file with that name, in any folder                 |
-| `config/*.json`          | JSON files directly in any folder named `config`         |
-| `config`                 | Every file in any folder named `config`                  |
-| `*.secret.*`             | Names with `.secret.` in them, such as `app.secret.json` |
-| `/Users/me/app/keys.ini` | That one file                                            |
-| `~/.aws/credentials`     | That one file in your home folder                        |
+| Entry                    | Matches                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------ |
+| `secrets.yaml`           | Every file with that name, in any folder                                       |
+| `config/*.json`          | JSON files directly in any folder named `config`                               |
+| `config`                 | Every file in any folder named `config`, and every file that ends in `.config` |
+| `*.secret.*`             | Names with `.secret.` in them, such as `app.secret.json`                       |
+| `/Users/me/app/keys.ini` | That one file                                                                  |
+| `~/.aws/credentials`     | That one file in your home folder                                              |
 
 Your list replaces the default one, so keep `local.settings.json` in it if you use that file. To hide only `.env` files, set `cloak.files` to `[]`. A workspace can add files with its own `cloak.files`, but it can't take yours off.
 

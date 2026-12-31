@@ -11,7 +11,8 @@ All notable changes to the "vscode-cloak" extension will be documented in this f
 - Fixed workspace settings that could show what you hide. A workspace can no longer narrow the files on your own list with `cloak.fileKeys`, take away from `cloak.environmentKeys`, or turn off `cloak.hideComments`. To see comments, turn it off in your user settings.
 - Fixed a `cloak.fileKeys` pattern that takes forever, such as `(\w+\s?)+$`, which left the file visible. Every value is hidden instead.
 - Changed the message when Cloak can't change your settings, so it says why.
-- Fixed `.env` files with other names, such as `.envrc`, `.env-local` and `.dev.vars`, which stayed visible.
+- Fixed `.env` files with other names, such as `.envrc`, `.env-local` and `.dev.vars`, which stayed visible. VS Code now opens most of them as Dotenv files, without word suggestions.
+- Fixed values that stayed visible with `cloak.fileKeys` in a Kubernetes Secret, in comments inside a block that is hidden, and when a value comes before its name.
 - Fixed a slow editor with a `cloak.fileKeys` pattern such as `.*password.*` and a very long line.
 - Fixed changes to Cloak's settings that didn't take effect in `.env` files until the next `Cloak: Hide Secrets`. `Cloak: Restore Default Scopes` now takes your settings out, so they follow the defaults.
 - Added a test that puts made-up secrets into thousands of generated files, and fails if any part of one shows.

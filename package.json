@@ -50,8 +50,9 @@
       {
         "id": "dotenv",
         "filenamePatterns": [
-          ".env-*",
-          ".env_*",
+          ".env-{local,dev,development,test,testing,stage,staging,qa,ci,docker,prod,production,example,sample,template,bak}",
+          ".env_{local,dev,development,test,testing,stage,staging,qa,ci,docker,prod,production,example,sample,template,bak}",
+          "*.env.{dev,development,test,staging,prod,production}.local",
           ".dev.vars",
           ".dev.vars.*",
           "*.env.{local,example,sample,template,dev,development,test,staging,prod,production,bak}"

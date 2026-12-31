@@ -1,4 +1,3 @@
-import { runInNewContext } from 'vm';
 import * as vscode from 'vscode';
 import { Logger } from '../logging';
 import {
@@ -101,10 +100,10 @@ function toFiles(value: unknown): string[] {
 
 /**
  * The names to look for. Without it, every value is hidden. When there is a pattern in the user
- * settings and in a workspace, both count, so a workspace can't show what the user hides. In a file
+ * settings and in a workspace, each hides what it finds, so a workspace can't show what the user hides. In a file
  * on the user's own list, no pattern in the user settings means that every value is hidden.
  */
-export function getFileKeys(scope?: vscode.Uri, isUserFile = false): RegExp | undefined {
+export function getFileKeys(scope?: vscode.Uri, isUserFile = false): RegExp[] | undefined {
   const setting = workspace
     .getConfiguration(Sections.cloakSection, scope)
     .inspect<unknown>(Settings.FileKeys);
@@ -118,10 +117,7 @@ export function getFileKeys(scope?: vscode.Uri, isUserFile = false): RegExp | un
     return undefined;
   }
   try {
-    patterns.forEach((pattern) => new RegExp(pattern));
-    const all = patterns.join('|');
-    checkSpeed(all);
-    return new RegExp(all, 'i');
+    return [...new Set(patterns)].map((pattern) => new RegExp(pattern, 'i'));
   } catch (err) {
     // Hiding every value is the safe choice
     Logger.info(
@@ -129,28 +125,6 @@ export function getFileKeys(scope?: vscode.Uri, isUserFile = false): RegExp | un
     );
     return undefined;
   }
-}
-
-const isQuick = new Map<string, boolean>();
-
-/** Throws for a pattern such as `(\w+\s?)+$`, which can take forever and leave a file visible. */
-function checkSpeed(pattern: string) {
-  if (isQuick.get(pattern)) {
-    return;
-  }
-  if (isQuick.has(pattern)) {
-    throw new Error('It is too slow.');
-  }
-  isQuick.set(pattern, false);
-  const texts = ['a', 'A', 'a_', 'a-', 'a.', 'a ', '1', ' ', '_', 'aB1'].flatMap((part) =>
-    ['!', '"', 'é'].map((end) => part.repeat(60) + end),
-  );
-  runInNewContext(
-    'const all = new RegExp(pattern, "i"); texts.forEach((text) => all.test(text));',
-    { pattern, texts },
-    { timeout: 250 },
-  );
-  isQuick.set(pattern, true);
 }
 
 /** Also reads `/password/i`, `password, token` and `password | token`, which people type too. */
@@ -170,7 +144,9 @@ function toPattern(value: unknown) {
         .replace(/[=:]+(?:\.[*+])?$/, '')
         // `$password`, `%password%`, `<password>` and `.password` are names, not patterns
         .replace(/^(?:[$%<!]|--|\.(?=\w+$))+(?=\w)/, '')
-        .replace(/(?<=\w)[%>]$/, ''),
+        .replace(/(?<=\w)[%>]$/, '')
+        // `user.*` is the same as `user`, but would also take in the next name on the line
+        .replace(/(?<=\w)\.\*\??$/, ''),
     )
     .filter(Boolean)
     .join('|');

@@ -82,5 +82,7 @@ async function replaceCloakRules(cloakRules: ITextMateRule[]) {
     .filter((rule) => !(hasRuleName(rule) && isCloakRuleName(rule.name)))
     .concat(cloakRules);
   const value = rules.length ? { ...others, textMateRules: rules } : others;
-  await updateEditorTokenColorCustomization(Object.keys(value).length ? value : undefined);
+  if (JSON.stringify(rules) !== JSON.stringify(toRules(textMateRules))) {
+    await updateEditorTokenColorCustomization(Object.keys(value).length ? value : undefined);
+  }
 }

@@ -224,6 +224,39 @@ suite('Settings', () => {
     assert.strictEqual(getHideComments(), true);
   });
 
+  test('code with a name such as .env-config.ts stays code', async () => {
+    const file = path.join(folder, '.env-config.json');
+    fs.writeFileSync(file, '{ "a": 1 }');
+    const document = await vscode.workspace.openTextDocument(file);
+    assert.strictEqual(document.languageId, 'json');
+    await executeCommand(Commands.hideSecrets);
+    assert.deepStrictEqual(getHiddenPartsOf(document), []);
+  });
+
+  test('a wide pattern in a workspace does not show what yours hides', async () => {
+    const text = '<add value="Server=a;Password=b;User=c" key="MainSecret" />';
+    await updateFiles(['web.config']);
+    await executeCommand(Commands.hideSecrets);
+    await updateFileKeys('secret|token');
+    const hidden = await look('web.config', text);
+    assert.ok(!hidden.includes('Password'), hidden);
+    await config().update('cloak.fileKeys', 'user.*', Workspace);
+    assert.strictEqual(await look('web.config', text), hidden);
+    await config().update('cloak.fileKeys', undefined, Workspace);
+    await updateFileKeys('secret|token|user.*');
+    assert.strictEqual(await look('web.config', text), hidden);
+  });
+
+  ['(-+)*(token|secret)', '(.*,)*token'].forEach((pattern) => {
+    test(`a pattern that takes forever on some lines hides every value: ${pattern}`, async () => {
+      await updateFiles(['mine.yaml']);
+      await updateFileKeys(pattern);
+      await executeCommand(Commands.hideSecrets);
+      const text = `${'-'.repeat(70)}\n${'1,'.repeat(70)}\na: 1`;
+      assert.ok((await look('mine.yaml', text)).endsWith('a: *'));
+    });
+  });
+
   ['(\\w+\\s?)+$', '^([a-z]+[_-]?)+(key|secret)$'].forEach((pattern) => {
     test(`a pattern that takes forever hides every value: ${pattern}`, async () => {
       await updateFiles(['mine.json']);
@@ -237,7 +270,7 @@ suite('Settings', () => {
   });
 
   test('.env files with other names are Dotenv files too', async () => {
-    for (const name of ['.dev.vars', '.env-local', 'app.env.local', '.env', 'prod.env']) {
+    for (const name of ['.dev.vars', '.env-local', 'app.env.local', 'app.env.test.local', '.env']) {
       const file = path.join(fs.mkdtempSync(path.join(folder, 'e-')), name);
       fs.writeFileSync(file, 'A=1');
       assert.strictEqual((await vscode.workspace.openTextDocument(file)).languageId, 'dotenv');

@@ -11,8 +11,10 @@ import {
 import { refreshHiddenSecrets } from './commands';
 import { getHiddenEnvParts } from './env-text';
 import { getHiddenParts, IHiddenPart } from './hidden-text';
+import { Logger } from './logging';
 import { extensionShortName, Sections, Settings } from './models';
 import { updateStatusBar } from './statusbar';
+import { runWithLimit } from './time-limit';
 
 /**
  * Hides values in `.env` files and in the files listed in `cloak.files`.
@@ -30,7 +32,12 @@ const envFiles: vscode.DocumentSelector = [
     pattern:
       '**/*.env.{local,example,sample,template,dev,development,test,staging,prod,production,bak}',
   },
+  { pattern: '**/*.env.{dev,development,test,staging,prod,production}.local' },
 ];
+// `.env-cmdrc.json` or `.env_loader.py`
+const envCode = /\/\.env[-_][^/]*\.(?:json|jsonc|[cm]?[jt]s|py|rb|php|sh|ya?ml|toml|md)$/i;
+// Patterns such as `(\w+\s?)+$`, which can take forever and would leave every file visible
+const slowKeys = new Set<string>();
 let hiddenDecoration: vscode.TextEditorDecorationType | undefined;
 
 export function watchFiles(context: vscode.ExtensionContext) {
@@ -40,8 +47,20 @@ export function watchFiles(context: vscode.ExtensionContext) {
     opacity: '0',
   });
 
+  // Only in the window in use, because two windows that write the settings together can get stuck
+  let needsRefresh = false;
+  const refresh = () => {
+    if (needsRefresh && vscode.window.state.focused) {
+      needsRefresh = false;
+      refreshHiddenSecrets().then(undefined, (err) =>
+        Logger.info(`${extensionShortName}: Could not update the hidden colors. ${err}`),
+      );
+    }
+  };
+
   context.subscriptions.push(
     hiddenDecoration,
+    vscode.window.onDidChangeWindowState(refresh),
     vscode.window.onDidChangeVisibleTextEditors((editors) => editors.forEach(updateEditor)),
     // Also runs when the language of an open file changes
     vscode.workspace.onDidOpenTextDocument(updateEditorsOf),
@@ -53,7 +72,8 @@ export function watchFiles(context: vscode.ExtensionContext) {
         Settings.HideComments,
       ];
       if (scopes.some((name) => event.affectsConfiguration(`${extensionShortName}.${name}`))) {
-        void refreshHiddenSecrets();
+        needsRefresh = true;
+        refresh();
       }
       if (
         event.affectsConfiguration(extensionShortName) ||
@@ -90,6 +110,7 @@ export function getHiddenPartsOf(document: vscode.TextDocument): IHiddenPart[] {
   const lines = document.getText().split(/\r\n|\r|\n/);
   if (
     vscode.languages.match(envFiles, withLowerCasePath(document)) > 0 &&
+    !envCode.test(document.uri.path) &&
     envValuesAreHiddenInFull()
   ) {
     return getHiddenEnvParts(lines, getHideComments());
@@ -98,10 +119,22 @@ export function getHiddenPartsOf(document: vscode.TextDocument): IHiddenPart[] {
   if (!isUserFile && !isListed(document, getFiles(document.uri))) {
     return [];
   }
-  return getHiddenParts(lines, {
-    keys: getFileKeys(document.uri, isUserFile),
-    hideComments: getHideComments(),
-  });
+  const hideComments = getHideComments();
+  const keys = getFileKeys(document.uri, isUserFile);
+  const id = String(keys);
+  if (keys && !slowKeys.has(id)) {
+    const length = lines.reduce((sum, line) => sum + line.length, 0);
+    const parts = runWithLimit(
+      () => keys.flatMap((pattern) => getHiddenParts(lines, { keys: pattern, hideComments })),
+      Math.round(1000 + length / 500),
+    );
+    if (parts) {
+      return parts;
+    }
+    slowKeys.add(id);
+    Logger.info(`${extensionShortName}: cloak.fileKeys is too slow, so every value is hidden.`);
+  }
+  return getHiddenParts(lines, { hideComments });
 }
 
 /**
