@@ -55,6 +55,9 @@ const nameOfName = /(?:name|key|id|label|variable|parameter)$/i;
 const nameOfValue =
   /(?:value|result|val|default|example|string|text|content|data|current|initial)s?$(?<!metadata)/i;
 const onlyPunctuation = /^[\s{}[\](),;]*$/;
+const opensPlainBlock = /^(?:[[(]|[|>][+-]?\d?[+-]?)?$/;
+// A line of a certificate or an encrypted value
+const encodedLine = /^\s*(?=\S*\d)[\w+/=]{16,}\s*$/;
 const opensBlock = /[{[(]\s*$/;
 // A bracket at the end that isn't the last character of a password, or a list that goes on below
 const opensBrackets = /(?:^|[\s{[(])[{[]$|^\($|^[{[(].*,$|(?:^|[\s.])[a-z_]\w*\($/i;
@@ -92,6 +95,8 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
   let headingIndent = -1;
   let expectsBracket = false;
   let hasPlainList = false; // The name above doesn't match, and its list goes on below
+  let plainBlockAt = -1; // The column of `run: |` or `list:`, a clear name that doesn't match
+  let plainValueAt = -1; // The column of `region: east`, so deeper text can belong to a line above
   let mayGoOn = false; // Until a line that is clearly about something else
   let namedAt = -1; // The column of `name: API_KEY`, with `value: made-up` on a later line
   let namedBy = '';
@@ -108,11 +113,10 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
     const found = findValue(text);
     if (heading && matchesHeading(heading, keys)) {
       headingIndent = text.search(/\S/);
-    } else if (/\w[^:=]*\{$/.test(text.trimEnd()) && hasMatch(text, keys)) {
+    } else if (opensNamedBlock(text) && hasMatch(text, keys)) {
       hideDeeperThan = getIndent(text); // `variable "db_password" {`
       countListMarks = true;
       mayGoOn = true;
-      brackets.push('}');
     } else if (found?.hideFrom && /^[[{(|>]?$/.test(text.slice(found.valueStart).trim())) {
       if (hasMatch(text.slice(0, found.valueStart), keys)) {
         hideDeeperThan = getIndent(text);
@@ -211,6 +215,7 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
 
   const commentStarts = new Map<number, number>();
   let commentsReadTo = -1;
+  let nextLine = -1; // The first line after the comments that is no comment
   let isInBlock = false;
   /** Reads comments that follow each other as text of their own: `# token:` and `#   made-up`. */
   const readComments = (from: number) => {
@@ -227,12 +232,15 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
     );
     commentsReadTo = from + inside.length - 1;
     // Comments at the start of a line can stand in the middle of a block
-    let next = commentsReadTo + 1;
-    while (next < lines.length && (!lines[next].trim() || commentPattern.test(lines[next]))) {
-      next++;
+    nextLine = Math.max(nextLine, commentsReadTo + 1);
+    while (
+      nextLine < lines.length &&
+      (!lines[nextLine].trim() || commentPattern.test(lines[nextLine]))
+    ) {
+      nextLine++;
     }
     isInBlock =
-      hideDeeperThan >= 0 && next < lines.length && getIndent(lines[next]) > hideDeeperThan;
+      hideDeeperThan >= 0 && nextLine < lines.length && getIndent(lines[nextLine]) > hideDeeperThan;
   };
 
   const getCommentStart = (text: string, line: number) => {
@@ -359,6 +367,9 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
       return; // A bracket on its own line, which can open what belongs to the name above
     }
 
+    if (keys && ((!isComment && indent <= plainBlockAt) || hasMatch(text, keys))) {
+      plainBlockAt = -1; // Below a name that matches, even in a comment, unclear text is hidden again
+    }
     if (keys && (isComment || asidePattern.test(text))) {
       if (isComment && line > commentsReadTo) {
         readComments(line);
@@ -383,8 +394,18 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
         mayGoOn = false;
         const value = text.slice(findValue(text)?.valueStart ?? text.length).trim();
         hasPlainList = onlyPunctuation.test(text) ? hasPlainList : /^[[{(]?$/.test(value);
+        if (plainBlockAt < 0 && opensPlainBlock.test(value) && !hasMatch(text, keys)) {
+          plainBlockAt = onlyPunctuation.test(text) || heading ? -1 : indent;
+        }
+        plainValueAt = opensPlainBlock.test(value) ? -1 : indent;
       } else {
-        const isInPlainList = hasPlainList && listItem.test(text) && !hasMatch(text, keys);
+        // The text below `run: |` is its value, just as in `run: npm test`
+        const isInPlainBlock =
+          plainBlockAt >= 0 &&
+          (plainValueAt < 0 || indent <= plainValueAt) &&
+          !encodedLine.test(text);
+        const isInPlainList =
+          (isInPlainBlock || (hasPlainList && listItem.test(text))) && !hasMatch(text, keys);
         staysInBlock = hideDeeperThan >= 0;
         if (mayGoOn) {
           follow(text, line);
@@ -491,7 +512,7 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
     if (/^\s*</.test(text)) {
       const tag = getOpenTag(text, valueStart);
       openTag = tag && lastLines().tag.get(tag.name)! > line ? tag : undefined;
-    } else if (opensBrackets.test(value.replace(/\s(?:#|\/\/).*$/, ''))) {
+    } else if ([value, ...withoutComment(value)].some((part) => opensBrackets.test(part))) {
       scanBrackets(value, brackets);
     } else {
       expectsBracket = !/[;,]$/.test(value); // `class Secrets`, with `{` on the next line
@@ -521,10 +542,16 @@ function getSecretData(lines: string[], keys: RegExp) {
     const indent = getIndent(text);
     for (let i = line; i > 0 && !/^\s*- /.test(lines[i]);) {
       i--;
-      if (/^---/.test(lines[i]) || (lines[i].trim() && getIndent(lines[i]) < indent)) {
+      if (!lines[i].trim() || /^\s*#/.test(lines[i])) {
+        continue;
+      }
+      if (/^---/.test(lines[i]) || getIndent(lines[i]) < indent) {
         return;
       }
       if (getIndent(lines[i]) === indent) {
+        if (/^\s*"?kind"?\s*:/.test(lines[i])) {
+          return;
+        }
         if (/^[\s-]*"?(?:data|stringData)"?\s*:/.test(lines[i])) {
           found.add(i);
         } else if (/^\s*- /.test(lines[i])) {
@@ -534,6 +561,16 @@ function getSecretData(lines: string[], keys: RegExp) {
     }
   });
   return found;
+}
+
+/** The value without the comment after it. A `#` in open quotes can be either, so both ways count. */
+function withoutComment(value: string) {
+  const outsideQuotes = /^((?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^"'])*?)\s(?:#|\/\/)/.exec(
+    value,
+  );
+  return [outsideQuotes?.[1] ?? value, value.replace(/\s(?:#|\/\/).*$/, '')].map((part) =>
+    part.trim(),
+  );
 }
 
 /** The value when every value is hidden, if there is one. */
@@ -576,6 +613,13 @@ function isOtherLine(text: string) {
 function endsEncodedValue(text: string, from: number) {
   const rest = text.slice(from).trim();
   return /^(?:[,;]|=+(?:[\s,;].*)?)?$/.test(rest) || (/^\s*- /.test(text) && /^#/.test(rest));
+}
+
+/** Whether a line such as `variable "db_password" {` opens a block without a `:` or `=`. */
+function opensNamedBlock(text: string) {
+  const line = text.trimEnd();
+  const afterValue = Math.max(line.lastIndexOf(':'), line.lastIndexOf('=')) + 1;
+  return line.endsWith('{') && /\w/.test(line.slice(afterValue));
 }
 
 /** The quote that a value opens and doesn't close on the same line. */

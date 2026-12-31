@@ -35,9 +35,9 @@ const envFiles: vscode.DocumentSelector = [
   { pattern: '**/*.env.{dev,development,test,staging,prod,production}.local' },
 ];
 // `.env-cmdrc.json` or `.env_loader.py`
-const envCode = /\/\.env[-_][^/]*\.(?:json|jsonc|[cm]?[jt]s|py|rb|php|sh|ya?ml|toml|md)$/i;
-// Patterns such as `(\w+\s?)+$`, which can take forever and would leave every file visible
-const slowKeys = new Set<string>();
+const envCode = /\/\.env[-_][^/]*\.(?:json|jsonc|[cm]?[jt]s|py|rb|php|md)$/i;
+// Files where patterns such as `(\w+\s?)+$` took too long, which would leave the file visible
+const slowKeys = new WeakMap<vscode.TextDocument, string>();
 let hiddenDecoration: vscode.TextEditorDecorationType | undefined;
 
 export function watchFiles(context: vscode.ExtensionContext) {
@@ -110,7 +110,7 @@ export function getHiddenPartsOf(document: vscode.TextDocument): IHiddenPart[] {
   const lines = document.getText().split(/\r\n|\r|\n/);
   if (
     vscode.languages.match(envFiles, withLowerCasePath(document)) > 0 &&
-    !envCode.test(document.uri.path) &&
+    (/^(?:dotenv|env)$/.test(document.languageId) || !envCode.test(document.uri.path)) &&
     envValuesAreHiddenInFull()
   ) {
     return getHiddenEnvParts(lines, getHideComments());
@@ -122,7 +122,7 @@ export function getHiddenPartsOf(document: vscode.TextDocument): IHiddenPart[] {
   const hideComments = getHideComments();
   const keys = getFileKeys(document.uri, isUserFile);
   const id = String(keys);
-  if (keys && !slowKeys.has(id)) {
+  if (keys && slowKeys.get(document) !== id) {
     const length = lines.reduce((sum, line) => sum + line.length, 0);
     const parts = runWithLimit(
       () => keys.flatMap((pattern) => getHiddenParts(lines, { keys: pattern, hideComments })),
@@ -131,10 +131,13 @@ export function getHiddenPartsOf(document: vscode.TextDocument): IHiddenPart[] {
     if (parts) {
       return parts;
     }
-    slowKeys.add(id);
-    Logger.info(`${extensionShortName}: cloak.fileKeys is too slow, so every value is hidden.`);
+    slowKeys.set(document, id);
+    Logger.info(
+      `${extensionShortName}: cloak.fileKeys is too slow for a file, so all of its values are hidden.`,
+    );
   }
-  return getHiddenParts(lines, { hideComments });
+  // A comment can hold a value that the patterns would hide
+  return getHiddenParts(lines, { hideComments: hideComments || !!keys });
 }
 
 /**

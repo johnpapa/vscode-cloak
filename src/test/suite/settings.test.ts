@@ -233,6 +233,28 @@ suite('Settings', () => {
     assert.deepStrictEqual(getHiddenPartsOf(document), []);
   });
 
+  test('a listed file stays hidden after another one takes too long', async () => {
+    await updateFiles(['*.yaml']);
+    await updateFileKeys('(\\w+\\s?)+$|password');
+    await updateHideComments(false);
+    await executeCommand(Commands.hideSecrets);
+    const before = await look('a.yaml', '# password: ZQ\nregion: east');
+    assert.ok(!before.includes('ZQ'), before);
+    const slow = await look('b.yaml', `${'a'.repeat(60)}!: ZQ\n# password: ZQ`);
+    assert.ok(!slow.includes('ZQ'), slow);
+    assert.strictEqual(await look('a.yaml', '# password: ZQ\nregion: east'), before);
+  });
+
+  test('a file set to Dotenv is hidden, whatever its name', async () => {
+    const file = path.join(folder, '.env-local.json');
+    fs.writeFileSync(file, 'API_KEY=ZQ');
+    const opened = await vscode.workspace.openTextDocument(file);
+    await executeCommand(Commands.hideSecrets);
+    assert.deepStrictEqual(getHiddenPartsOf(opened), []);
+    const document = await vscode.languages.setTextDocumentLanguage(opened, 'dotenv');
+    assert.strictEqual(getHiddenPartsOf(document).length, 1);
+  });
+
   test('a wide pattern in a workspace does not show what yours hides', async () => {
     const text = '<add value="Server=a;Password=b;User=c" key="MainSecret" />';
     await updateFiles(['web.config']);

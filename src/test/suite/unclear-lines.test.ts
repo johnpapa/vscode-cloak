@@ -277,6 +277,94 @@ VV: x
 
 // Names and values on different lines, and blocks around lines that aren't clear
 const severalLines = `
+note:
+
+## Passwords
+
+- mail: VV
+- ZQ
+~~
+steps:
+  - run: |
+      VV ci
+      # the token
+      region: VV
+      ZQ
+~~
+$passwords = ['main' => 'made #up',
+'mail' => 'ZQ',
+];
+$a = 'VV';
+~~
+SECRETS = {'a': 'made #up',
+'b': 'ZQ',
+}
+a = 'VV'
+~~
+SECRETS = {  # dev only
+'a': 'ZQ',
+}
+a = 'VV'
+~~
+const secrets = ["p #1", // it's one
+b: "ZQ",
+];
+const a = 'VV';
+~~
+const q = \`
+query token {
+  ZQ
+}
+\`;
+const region = "VV";
+const port = VV;
+~~
+items:
+- data:
+    a: ZQ
+# note
+  kind: Secret
+~~
+vars:
+  user: VV
+      ZQ
+  region: VV
+~~
+steps:
+  - run: |
+      VV ci
+      LS0tLS1CRUdJTiBDRVJUZQ
+~~
+steps:
+  - run: |
+      VV ci
+      VV build -- --prod
+      login made-up password ZQ
+      the ZQ
+  - about: >
+      VV of the shop
+      in two VV
+    token: ZQ
+ports:
+  - VV and more
+secrets:
+  - ZQ and more
+~~
+[a]
+deps =
+    VV>=1.2,<3
+    VV -m b
+token =
+    ZQ -m b
+~~
+b = [
+  "VV", # note
+  {name = "VV", c = "d"},
+]
+~~
+a: b
+this ZQ
+~~
 apiVersion: v1
 data:
   dsn: ZQ
@@ -700,6 +788,21 @@ suite('Unclear lines', () => {
           .slice(-1)
           .map((part) => ({ ...part, line: 0 })),
       );
+    });
+  });
+  (
+    [
+      ['a long line in a quote', ['cert = """', 'A'.repeat(200000), '"""']],
+      ['a long line with a brace', ['cert = """', `${'A'.repeat(200000)}:{`, '"""']],
+      ['comments with empty lines', Array.from({ length: 20000 }, (_, i) => (i % 2 ? '' : '# a'))],
+      ['many secrets', Array.from({ length: 8000 }, () => 'kind: Secret')],
+    ] as [string, string[]][]
+  ).forEach(([name, lines]) => {
+    test(`stays fast: ${name}`, () => {
+      const start = Date.now();
+      getHiddenParts(lines, { keys, hideComments: true });
+      const time = Date.now() - start;
+      assert.ok(time < 1000, `${time} ms`);
     });
   });
   split(everyValue).forEach((text) => {

@@ -125,10 +125,11 @@ password:
 When Cloak can't tell the name on a line from its value, it hides the whole line, so a mistake hides too much and doesn't show a secret. With `cloak.fileKeys`, clear lines such as `region: east`, `"port": 8080` and `<region>east</region>` stay visible, and these are hidden:
 
 - Names with a space in them, unless they are in quotes
-- Plain text, and most lines of code
+- Plain text and most lines of code, unless they are below a clear name, such as the commands below `run: |`
+- Comments. To see them, turn off `cloak.hideComments`
 - JSON with everything on one line
 
-To keep such text visible, take the file off `cloak.files`.
+A file of notes loses almost all of its text. To keep such a file visible, take it off `cloak.files`.
 
 ### What Cloak can't hide
 
