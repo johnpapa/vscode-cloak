@@ -13,7 +13,10 @@ const underline = /^[\s>]*(?:=+|-{2,})\s*$/;
 const tableRule = /^[\s>]*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
 // What stands around a name or value: list marks, quotes, bold text and code
 const marksAround = /^(?:[\s>*_`"'~]|[-+]\s|\[[ x]\]|\d+[.)]\s)+|[\s*_`"'~]+$/gi;
-const assignment = /([\w.-]+)["'`]?=(?!=|>)("[^"]*"?|'[^']*'?|[^\s"`<>|]+)/g;
+const nameBeforeValue = /([\w.-]+)["'`]?=(?![=>])/g;
+const assignedValue = /^(?:"[^"]*"?|'[^']*'?|[^\s"`<>|]+)/;
+const formatTags =
+  /^(?:[\s*_]|<\/?(?:b|strong|i|em|u|code|kbd|samp|pre|span|p|br|td|th|dt|dd|li)\s*\/?>)*/i;
 const pairWithoutSpace = /([\w-]+):(?![/:\s*_])([^\s"'`)<>|,;:]+)/g;
 // Where a label can end, or where the text before it stops
 const delimiter = /:(?=[\s"'`*_<]|$)|\s=(?=\s)|[;!?(|]|[.,](?=\s)/g;
@@ -39,7 +42,7 @@ const describes =
   /desc|\b(?:types?|required|optional|meaning|notes?|purpose|details?|explan\w*|about|what|usage|uses?|used|comments?|supports?|supported|status)\b/i;
 // `| Key | Default |` names the columns, `| Password | hunter |` doesn't
 const namesColumn =
-  /^(?:names?|values?|default|example|settings?|options?|actions?|keys?|envs?|variables?|scopes?|where|source|link|url)\b/i;
+  /^(?:names?|values?|default|example|settings?|options?|actions?|keys?|envs?|variables?|scopes?|where|source|link|url|path|method|endpoint|file|command)\b/i;
 
 export function getHiddenMarkdownParts(lines: string[], keys: RegExp): IHiddenPart[] {
   const hidden: IHiddenPart[] = [];
@@ -63,6 +66,7 @@ export function getHiddenMarkdownParts(lines: string[], keys: RegExp): IHiddenPa
   };
 
   let sectionLevel = 0; // Of the heading above that matches, such as `## Passwords`
+  let sectionHasValues = false; // Its heading names what is below it, such as `## Passwords`
   let valueIsNext = false; // Below `API key` or `The password is:`
   let columns: string[] | undefined;
   let valueIsClear = false; // Below `Password:`, where a passphrase can follow
@@ -83,12 +87,10 @@ export function getHiddenMarkdownParts(lines: string[], keys: RegExp): IHiddenPa
     }
 
     if (keyBlockStart.test(text)) {
-      let end = line;
-      while (end < lines.length - 1 && !keyBlockEnd.test(lines[end])) {
-        if (/^[^:]*\S\s+\S/.test(lines[end + 1]) && !keyBlockEnd.test(lines[end + 1])) {
-          break; // Text again, below a key without an end
-        }
-        end++;
+      const size = lines.slice(line, line + 500).findIndex((inside) => keyBlockEnd.test(inside));
+      let end = line + Math.max(size, 0);
+      while (size < 0 && /^[\s>]*(?:[-*+]\s+)?[^\s:]*$/.test(lines[end + 1] ?? 'the end')) {
+        end++; // Until there is text again, below a key without an end
       }
       hide(line, text.search(keyBlockStart));
       for (line++; line <= end; line++) {
@@ -109,8 +111,12 @@ export function getHiddenMarkdownParts(lines: string[], keys: RegExp): IHiddenPa
       hideCode(line + 1, end, settingsLanguage.test(info));
       const code = lines.slice(line + 1, end).filter((inside) => inside.trim());
       const isPlain = !info.trim() && !code.some((inside) => command.test(inside));
-      const mostWords = !isPlain ? 1 : valueIsClear ? 6 : sectionLevel ? 2 : 1;
-      if (valueIsNext ? code.length === 1 : sectionLevel && (isPlain || code.length === 1)) {
+      const mostWords = !isPlain ? 1 : valueIsClear ? 6 : sectionHasValues ? 2 : 1;
+      if (
+        valueIsNext
+          ? code.length === 1
+          : sectionLevel && ((isPlain && sectionHasValues) || code.length === 1)
+      ) {
         for (let i = line + 1; i < end; i++) {
           if (countWords(lines[i]) <= mostWords) {
             hide(i, 0); // Only the value, on its own
@@ -139,8 +145,13 @@ export function getHiddenMarkdownParts(lines: string[], keys: RegExp): IHiddenPa
       if (isAboutSecrets || level <= sectionLevel) {
         const title = trimMarks(heading ? heading[2] : text);
         const words = countWords(title);
-        const isShort = words <= 3 || (words <= 5 && !isTask.test(title));
-        sectionLevel = isAboutSecrets && isShort ? level : 0;
+        // `API keys and tokens`, but not `Password hashing`
+        sectionHasValues =
+          words <= 5 &&
+          /^[\w\s&,'-]+:?$/.test(title) &&
+          !isTask.test(title) &&
+          hasMatch(/\S*$/.exec(title)![0], keys);
+        sectionLevel = isAboutSecrets && (words <= 3 || sectionHasValues) ? level : 0;
       }
       valueIsNext = false;
       columns = undefined;
@@ -156,7 +167,7 @@ export function getHiddenMarkdownParts(lines: string[], keys: RegExp): IHiddenPa
           .forEach(([start, end]) => hide(line, start, end));
         line++; // The line below the names of the columns
       } else {
-        const inSection = sectionLevel > 0;
+        const inSection = sectionLevel > 0 && sectionHasValues;
         findCells(text, columns, keys, inSection).forEach(([start, end]) => hide(line, start, end));
       }
       continue;
@@ -230,17 +241,20 @@ function findValues(text: string, keys: RegExp, isHeading: boolean): Range[] {
   if (text.length > maxLength) {
     return [[0, text.length]];
   }
-  for (const match of text.matchAll(assignment)) {
+  for (const match of text.matchAll(nameBeforeValue)) {
     if (hasMatch(match[1], keys)) {
-      const start = match.index + match[0].length - match[2].length;
+      const start = match.index + match[0].length;
+      const assigned = assignedValue.exec(text.slice(start))?.[0] ?? '';
       // In a link, `&` starts the next name. Elsewhere it's part of the value
       const isInLink = /(?:[?&]|:\/\/\S*)$/.test(text.slice(0, match.index));
-      const value = isInLink ? /^[^&)]*/.exec(match[2])![0] : match[2];
+      const value = isInLink ? /^[^&)]*/.exec(assigned)![0] : assigned;
       found.push([start, start + value.length]);
     }
   }
   for (const match of text.matchAll(pairWithoutSpace)) {
-    if (hasMatch(match[1], keys)) {
+    // `Password:made-up`, but not `php artisan key:generate`
+    const isAlone = trimMarks(text) === trimMarks(match[0]);
+    if ((isAlone || looksLikeValue(match[2])) && hasMatch(match[1], keys)) {
       const end = match.index + match[0].length;
       found.push([end - match[2].length, end]);
     }
@@ -269,7 +283,7 @@ function findValues(text: string, keys: RegExp, isHeading: boolean): Range[] {
       continue;
     }
     const end = text.trimEnd().length;
-    const start = markEnd + /^(?:[\s*_]|<\/?\w+>)*/.exec(text.slice(markEnd))![0].length;
+    const start = markEnd + formatTags.exec(text.slice(markEnd))![0].length;
     const value = text.slice(start, end);
     const isWholeLabel = countWords(label) <= 4;
     if (mark !== ':' && !isWholeLabel) {
@@ -363,7 +377,7 @@ function findCells(text: string, columns: string[], keys: RegExp, inSection: boo
     const cell = text.slice(start, end);
     const content = trimMarks(cell);
     const column = columns[i] ?? '';
-    const isFirst = !text.slice(0, start).replace(/[|>\s]/g, '');
+    const isFirst = i === 0 || (i === 1 && !/[^>\s]/.test(text.slice(0, start - 1)));
     // Below `| Key | Description |`, the first cell is a name. Below `| Password | User |` it isn't
     const isBelowName =
       isShort(column) &&
@@ -371,6 +385,7 @@ function findCells(text: string, columns: string[], keys: RegExp, inSection: boo
       !(isFirst && (columnsAreNamed || hasMatch(content, keys)));
     const isInSection =
       inSection &&
+      !columnsAreNamed &&
       !isFirst &&
       !/\s/.test(content) &&
       !describes.test(column) &&

@@ -130,6 +130,41 @@ API_KEY=«ab'cd»
 Use postgres://sam:«p@ss»@db.example/shop here.
 Open http://localhost:3000/@sam or https://a.example/a/b/c now.
 ~~
+Open https://a.example/login?user=sam&password=«hunter» now, or [here](https://a.example/?id=1&token=«abc»&page=2).
+Send \`user=sam&password=«hunter»\` or \`Server=db;User=sam;Password=«hunter»\`.
+~~
+Password: «<hunter2>»
+**API key:** «<abc>»
+Password: <b>«hunter»
+~~
+> «-----BEGIN RSA PRIVATE KEY-----»
+«> Proc-Type: 4,ENCRYPTED»
+«>»
+«> abcdefgh/zz==»
+«> -----END RSA PRIVATE KEY-----»
+>
+> Restart the app after that.
+~~
+Run \`npm run token:refresh\` or pull repo/secret-manager:latest.
+Grant \`secrets:read\` and \`tokens:write\`.
+~~
+## Token options
+
+| Option | Default |
+| ------ | ------- |
+| color | blue |
+~~
+## Password hashing
+
+\`\`\`
+src/
+hash.ts
+\`\`\`
+~~
+## Secret scanning for your repo
+
+- Fast
+~~
 | Password | User |
 | -------- | ---- |
 | «hunter» | sam |
@@ -335,11 +370,12 @@ suite('Files that stay readable', () => {
     '"id": 0, "name": "item", '.repeat(8000) + '"token": 1',
     'token' + ' '.repeat(50000) + 'x',
     '| password '.repeat(15000),
+    '|'.repeat(4900) + '\n' + ('|'.repeat(4900) + '\n').repeat(40),
   ].forEach((text) => {
     test(`stays fast: ${text.slice(0, 10)}`, () => {
       const start = Date.now();
       getHiddenMarkdownParts(
-        ['| a | b |', '| - | - |', text, `token ${text.slice(0, 4900)}`],
+        ['| a | b |', '| - | - |', ...text.split('\n'), `token ${text.slice(0, 4900)}`],
         keys,
       );
       const time = Date.now() - start;
