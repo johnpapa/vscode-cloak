@@ -2,7 +2,7 @@
 
 All notable changes to the "vscode-cloak" extension will be documented in this file.
 
-## Unreleased
+## 0.6.2 - 2026-12-30
 
 - Fixed `cloak.fileKeys` patterns such as `^password$` and `password.*`, which missed names. ([#166](https://github.com/johnpapa/vscode-cloak/issues/166))
 - Fixed values that `cloak.fileKeys` missed: under a `[secrets]` heading, after a comment inside a block, in a block without indenting, and below a label. ([#167](https://github.com/johnpapa/vscode-cloak/issues/167))
