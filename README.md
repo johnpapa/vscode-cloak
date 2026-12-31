@@ -91,7 +91,7 @@ Your list replaces the default one, so keep `local.settings.json` in it if you u
 
 ### Hide only some values
 
-Every value in a listed file is hidden, and clear names stay visible. To hide only some values, set `cloak.fileKeys` to the names to look for:
+Cloak hides every value in a listed file. Clear names stay visible. To hide only some values, set `cloak.fileKeys` to the names to look for:
 
 ```json
 "cloak.fileKeys": "password|token|secret|key"
@@ -118,11 +118,11 @@ password:
 - Everything under a matching name is hidden too, such as a whole `secrets:` block or `[secrets]` section.
 - Text after a matching word and a space is hidden, as in `password made-up`. This can also hide part of a sentence.
 - The name has to come before its value. If a file has the value first, leave `cloak.fileKeys` empty.
-- A workspace can add its own `cloak.fileKeys`, but it can't show what yours hides.
+- A workspace can add its own `cloak.fileKeys`, but it can't show what yours hides. If you don't have one, every value in the files on your own list stays hidden.
 
 ### Lines that aren't clear
 
-In a listed file, a line stays visible only when Cloak can tell its name from its value, such as `region: east`, `"port": 8080` or `<region>east</region>`. It hides every other line whole, so a mistake hides too much and doesn't show a secret. That means it also hides:
+When Cloak can't tell the name on a line from its value, it hides the whole line, so a mistake hides too much and doesn't show a secret. With `cloak.fileKeys`, clear lines such as `region: east`, `"port": 8080` and `<region>east</region>` stay visible, and these are hidden:
 
 - Names with a space in them, unless they are in quotes
 - Plain text, and most lines of code
@@ -134,16 +134,18 @@ To keep such text visible, take the file off `cloak.files`.
 
 **Check these before you share your screen.** VS Code can still show hidden values in:
 
-- The Find and Search boxes. If you select a hidden value and press `Ctrl+F` or `Cmd+F`, VS Code copies it there
-- The **Outline** panel and the breadcrumbs above the editor, for JSON files and notebooks
+- The Find and Search boxes. If you select a hidden value and open one of them, VS Code copies it there
+- The **Outline** panel and the breadcrumbs above the editor, such as for JSON, Markdown and HTML files and notebooks
 - An inline diff, on removed lines, and a view of all changes at once. Use the side by side view, in a window wide enough for it, and don't press `F7` there
 - Search results, peek windows and the References panel
 - For code files: hovers, suggestions and the **Problems** panel, also from another file that uses the listed one
 - A Markdown preview, and the text and output cells of a notebook
-- Suggestions as you type in a listed file. Cloak turns off word suggestions in `.env` files only, and that needs VS Code 1.106 or later
+- Suggestions as you type in a listed file. Cloak turns off word suggestions in `.env` files only, and that needs VS Code 1.106 or later. A folder's own settings can turn them back on
 - The minimap, if you made it larger
 - A file over 50 MB, which VS Code doesn't share with extensions
 - The editor, for a moment when you open a file, restart VS Code, or paste into a large file. Open your files before you share
+
+A VS Code profile has its own extensions. If you present with another profile, install Cloak there too.
 
 **Before you disable or uninstall Cloak,** choose `Cloak: Show Secrets`. If you don't, `.env` values stay invisible until you take Cloak's rules, `envKeys` and `envComments`, out of `editor.tokenColorCustomizations` in your settings.
 

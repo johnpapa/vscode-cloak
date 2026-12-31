@@ -46,8 +46,24 @@
     }
   },
   "contributes": {
+    "languages": [
+      {
+        "id": "dotenv",
+        "filenamePatterns": [
+          ".env-*",
+          ".env_*",
+          ".dev.vars",
+          ".dev.vars.*",
+          "*.env.{local,example,sample,template,dev,development,test,staging,prod,production,bak}"
+        ]
+      }
+    ],
     "configurationDefaults": {
       "[dotenv]": {
+        "editor.wordBasedSuggestions": "off",
+        "editor.find.seedSearchStringFromSelection": "never"
+      },
+      "[env]": {
         "editor.wordBasedSuggestions": "off",
         "editor.find.seedSearchStringFromSelection": "never"
       }

@@ -1,3 +1,4 @@
+import { runInNewContext } from 'vm';
 import * as vscode from 'vscode';
 import { Logger } from '../logging';
 import {
@@ -36,15 +37,30 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 export function getEnvironmentKeys() {
-  return readConfiguration<string>(Settings.EnvironmentKeys, '');
+  return getScopes(Settings.EnvironmentKeys);
 }
 
 export function getEnvironmentComments() {
-  return readConfiguration<string>(Settings.EnvironmentComments, '');
+  return getScopes(Settings.EnvironmentComments);
+}
+
+/** The user's scopes and the ones a workspace adds. A workspace can't take the user's away. */
+function getScopes(setting: Settings) {
+  const scopes = [getUserValue(setting), readConfiguration<unknown>(setting)]
+    .flatMap((value) => String(value ?? '').split(','))
+    .map((scope) => scope.trim());
+  return [...new Set(scopes)].filter(Boolean).join(',');
 }
 
 export function getHideComments() {
-  return readConfiguration<boolean>(Settings.HideComments, false);
+  // A workspace can hide comments, but not show the ones the user hides
+  return !!getUserValue(Settings.HideComments) || !!readConfiguration(Settings.HideComments);
+}
+
+/** What the user chose, or the default, without what a workspace says. */
+function getUserValue(setting: Settings) {
+  const values = workspace.getConfiguration(Sections.cloakSection).inspect<unknown>(setting);
+  return values?.globalValue ?? values?.defaultValue;
 }
 
 /** The files to hide values in, besides `.env` files. A folder can have a list of its own. */
@@ -53,11 +69,13 @@ export function getFiles(scope?: vscode.Uri) {
     .getConfiguration(Sections.cloakSection, scope)
     .inspect<unknown>(Settings.Files);
   // A workspace or folder can add files, but not take the user's off the list
-  return [
-    files?.globalValue ?? files?.defaultValue,
-    files?.workspaceValue,
-    files?.workspaceFolderValue,
-  ].flatMap(toFiles);
+  return [getUserValue(Settings.Files), files?.workspaceValue, files?.workspaceFolderValue].flatMap(
+    toFiles,
+  );
+}
+
+export function getUserFiles() {
+  return toFiles(getUserValue(Settings.Files));
 }
 
 /** Also reads what people type in place of a list, such as `"a.yaml, b.yaml"`. */
@@ -83,14 +101,15 @@ function toFiles(value: unknown): string[] {
 
 /**
  * The names to look for. Without it, every value is hidden. When there is a pattern in the user
- * settings and in a workspace, both count, so a workspace can't show what the user hides.
+ * settings and in a workspace, both count, so a workspace can't show what the user hides. In a file
+ * on the user's own list, no pattern in the user settings means that every value is hidden.
  */
-export function getFileKeys(scope?: vscode.Uri): RegExp | undefined {
+export function getFileKeys(scope?: vscode.Uri, isUserFile = false): RegExp | undefined {
   const setting = workspace
     .getConfiguration(Sections.cloakSection, scope)
     .inspect<unknown>(Settings.FileKeys);
   const values = [
-    setting?.globalValue,
+    setting?.globalValue ?? (isUserFile ? '' : undefined),
     setting?.workspaceValue,
     setting?.workspaceFolderValue,
   ].filter((value) => value !== undefined);
@@ -100,7 +119,9 @@ export function getFileKeys(scope?: vscode.Uri): RegExp | undefined {
   }
   try {
     patterns.forEach((pattern) => new RegExp(pattern));
-    return new RegExp(patterns.join('|'), 'i');
+    const all = patterns.join('|');
+    checkSpeed(all);
+    return new RegExp(all, 'i');
   } catch (err) {
     // Hiding every value is the safe choice
     Logger.info(
@@ -108,6 +129,28 @@ export function getFileKeys(scope?: vscode.Uri): RegExp | undefined {
     );
     return undefined;
   }
+}
+
+const isQuick = new Map<string, boolean>();
+
+/** Throws for a pattern such as `(\w+\s?)+$`, which can take forever and leave a file visible. */
+function checkSpeed(pattern: string) {
+  if (isQuick.get(pattern)) {
+    return;
+  }
+  if (isQuick.has(pattern)) {
+    throw new Error('It is too slow.');
+  }
+  isQuick.set(pattern, false);
+  const texts = ['a', 'A', 'a_', 'a-', 'a.', 'a ', '1', ' ', '_', 'aB1'].flatMap((part) =>
+    ['!', '"', 'é'].map((end) => part.repeat(60) + end),
+  );
+  runInNewContext(
+    'const all = new RegExp(pattern, "i"); texts.forEach((text) => all.test(text));',
+    { pattern, texts },
+    { timeout: 250 },
+  );
+  isQuick.set(pattern, true);
 }
 
 /** Also reads `/password/i`, `password, token` and `password | token`, which people type too. */

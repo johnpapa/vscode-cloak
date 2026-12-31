@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-const { commands } = vscode;
+const { commands, window } = vscode;
 import { Logger } from './logging';
 import { Commands } from './models';
 import {
@@ -20,8 +20,22 @@ export function activate(context: vscode.ExtensionContext) {
 }
 
 function registerCommands() {
-  commands.registerCommand(Commands.hideSecrets, hideSecretsHandler);
-  commands.registerCommand(Commands.showSecrets, showSecretsHandler);
-  commands.registerCommand(Commands.toggleSecrets, toggleSecretsHandler);
-  commands.registerCommand(Commands.restoreDefaultScopes, restoreDefaultScopesHandler);
+  register(Commands.hideSecrets, hideSecretsHandler);
+  register(Commands.showSecrets, showSecretsHandler);
+  register(Commands.toggleSecrets, toggleSecretsHandler);
+  register(Commands.restoreDefaultScopes, restoreDefaultScopesHandler);
+}
+
+function register(name: Commands, handler: () => Promise<void>) {
+  commands.registerCommand(name, async () => {
+    try {
+      await handler();
+    } catch (err) {
+      // Such as a typing mistake in settings.json, or a file that can't be changed
+      Logger.info(`Cloak could not change your settings. ${err}`);
+      void window.showErrorMessage(
+        `Cloak couldn't change your settings, so nothing was hidden or shown. ${(err as Error)?.message ?? err}`,
+      );
+    }
+  });
 }

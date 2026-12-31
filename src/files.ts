@@ -5,6 +5,7 @@ import {
   getFileKeys,
   getFiles,
   getHideComments,
+  getUserFiles,
   secretsAreHidden,
 } from './configuration';
 import { refreshHiddenSecrets } from './commands';
@@ -93,11 +94,12 @@ export function getHiddenPartsOf(document: vscode.TextDocument): IHiddenPart[] {
   ) {
     return getHiddenEnvParts(lines, getHideComments());
   }
-  if (!isListed(document)) {
+  const isUserFile = isListed(document, getUserFiles());
+  if (!isUserFile && !isListed(document, getFiles(document.uri))) {
     return [];
   }
   return getHiddenParts(lines, {
-    keys: getFileKeys(document.uri),
+    keys: getFileKeys(document.uri, isUserFile),
     hideComments: getHideComments(),
   });
 }
@@ -113,9 +115,9 @@ function withLowerCasePath({ uri, languageId }: vscode.TextDocument) {
   } as vscode.TextDocument;
 }
 
-function isListed(document: vscode.TextDocument) {
+function isListed(document: vscode.TextDocument, files: string[]) {
   const lowerCased = withLowerCasePath(document);
-  return getFiles(document.uri)
+  return files
     .flatMap(toGlobs)
     .some((pattern) => vscode.languages.match({ pattern }, lowerCased) > 0);
 }
