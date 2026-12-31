@@ -87,10 +87,16 @@ export function getHiddenPartsOf(document: vscode.TextDocument): IHiddenPart[] {
 }
 
 function isListed(document: vscode.TextDocument) {
-  return getFiles().some((file) => {
+  const { uri, languageId } = document;
+  // Capitals don't matter, because on Windows and macOS they don't. VS Code itself writes `c:`
+  // for a drive that people list as `C:`.
+  const path = uri.path.toLowerCase();
+  const lowerCased = { uri: uri.with({ path }), languageId } as vscode.TextDocument;
+  return getFiles().some((entry) => {
+    const file = entry.trim().replace(/\\/g, '/').toLowerCase();
     // A name or a relative path matches in any folder
-    const pattern = /^(?:\/|\*\*|[A-Za-z]:)/.test(file) ? file : `**/${file.replace(/^\.\//, '')}`;
-    return vscode.languages.match({ pattern }, document) > 0;
+    const pattern = /^(?:\/|\*\*|[a-z]:)/.test(file) ? file : `**/${file.replace(/^\.\//, '')}`;
+    return vscode.languages.match({ pattern }, lowerCased) > 0;
   });
 }
 
