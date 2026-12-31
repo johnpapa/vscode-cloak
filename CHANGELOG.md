@@ -2,6 +2,13 @@
 
 All notable changes to the "vscode-cloak" extension will be documented in this file.
 
+## Unreleased
+
+- Fixed `cloak.fileKeys` patterns such as `^password$` and `password.*`, which missed names. ([#166](https://github.com/johnpapa/vscode-cloak/issues/166))
+- Fixed values that `cloak.fileKeys` missed: under a `[secrets]` heading, after a comment inside a block, in a block without indenting, and below a label. ([#167](https://github.com/johnpapa/vscode-cloak/issues/167))
+- Fixed values that stayed visible when they start with `b"""`, or follow a name and only a space. With `cloak.fileKeys`, this can also hide part of a sentence. ([#168](https://github.com/johnpapa/vscode-cloak/issues/168))
+- Fixed files in `cloak.files` that were missed because of capitals, a Windows drive letter or `\`. ([#169](https://github.com/johnpapa/vscode-cloak/issues/169))
+
 ## 0.6.1 - 2026-12-30
 
 - Fixed `Cloak: Hide Secrets` and `Cloak: Show Secrets` deleting your other colors in `editor.tokenColorCustomizations`. Colors deleted by an earlier version don't come back. ([#157](https://github.com/johnpapa/vscode-cloak/issues/157))
