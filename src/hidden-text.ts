@@ -176,14 +176,26 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
   /** `"value": "made-up"` can also come before `"name": "API_KEY"`. */
   const hideValuesAbove = (line: number) => {
     const indent = getIndent(lines[line]);
-    for (let i = line; i > line - 20 && !/^\s*- /.test(lines[i]); i--) {
-      const above = lines[i - 1];
-      if (!above?.trim() || onlyPunctuation.test(above) || getIndent(above) !== indent) {
+    let lineBelow = line; // The first line below that isn't part of a longer value
+    for (let i = line; i > Math.max(0, line - 200) && !startsItem(lines[i], indent);) {
+      i--;
+      const above = lines[i];
+      const column = getIndent(above);
+      if (!above.trim() || column > indent || /^\s*[\])}]+,?\s*$/.test(above)) {
+        continue;
+      }
+      if (column < indent || onlyPunctuation.test(above) || lineBelow < line - 100) {
         return;
       }
       if (nameOfValue.test(splitLine(above).name)) {
-        hide(i - 1, findValue(above)!.hideFrom);
+        hide(i, findValue(above)!.hideFrom);
+        for (let below = i + 1; below < lineBelow; below++) {
+          if (!onlyPunctuation.test(lines[below])) {
+            hide(below, 0);
+          }
+        }
       }
+      lineBelow = i;
     }
   };
   /** The word that ends a heredoc. Without a line for it, as in `1 << SHIFT`, it isn't one. */
@@ -645,6 +657,11 @@ function splitLine(text: string) {
 /** Whether a line has its own name, or can't hold a value at all. */
 function isOtherLine(text: string) {
   return onlyPunctuation.test(text) || otherLine.test(text) || findValue(text)!.hideFrom > 0;
+}
+
+/** Whether a line with this indent is the first one of a list item. */
+function startsItem(text: string, indent: number) {
+  return /^\s*- /.test(text) && getIndent(text) === indent;
 }
 
 /** Whether a line can only be the name for the value below it. */

@@ -277,6 +277,36 @@ VV: x
 
 // Names and values on different lines, and blocks around lines that aren't clear
 const severalLines = `
+params:
+- default: |
+    ZQ one
+    ZQ
+  description: |
+    VV and more
+  name: password
+- default: |
+    VV one
+  name: region
+~~
+env:
+  - value: >-
+      ZQ one
+
+      ZQ two
+    name: DB_PASSWORD
+  - values:
+      - ZQ1
+      - ZQ one
+    note: VV
+    name: API_KEY
+~~
+{
+  "value": [
+    "ZQ one"
+  ],
+  "name": "password"
+}
+~~
 note:
 
 ## Passwords

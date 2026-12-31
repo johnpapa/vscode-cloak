@@ -252,11 +252,11 @@ suite('Settings', () => {
     await executeCommand(Commands.hideSecrets);
     assert.strictEqual(await look('README.md', text), text);
     await updateFiles(['*.md', '*.txt', '*.conf']);
-    const hidden = 'Run it first.\npassword: *';
+    const hidden = 'Run it first.\npassword: **';
     assert.strictEqual(await look('README.md', text), hidden);
     assert.strictEqual(await look('notes.txt', text), hidden);
     assert.strictEqual(await look('app.conf', text), hidden);
-    assert.strictEqual(await look('passwords.txt', text), '*\npassword: *');
+    assert.strictEqual(await look('passwords.txt', text), `${'*'.repeat(13)}\npassword: **`);
   });
 
   test('a file set to Dotenv is hidden, whatever its name', async () => {
