@@ -198,7 +198,7 @@ apiVersion: v1
 kind: Secret
 data:
   password: ZQ
-  region: VV
+  other: ZQ
 ---
 kind: VV
 ~~
@@ -275,6 +275,290 @@ a: |
 VV: x
 `;
 
+// Names and values on different lines, and blocks around lines that aren't clear
+const severalLines = `
+[
+  {
+    "ParameterKey": "DBPassword",
+    "UsePreviousValue": false,
+    "ParameterValue": "ZQ"
+  }
+]
+~~
+<context-param>
+  <param-name>db.password</param-name>
+  <param-value>ZQ</param-value>
+</context-param>
+~~
+<hudson.model.StringParameterDefinition>
+  <name>DB_PASSWORD</name>
+  <description>db</description>
+  <defaultValue>ZQ</defaultValue>
+</hudson.model.StringParameterDefinition>
+~~
+{
+  "Parameters": [
+    {
+      "Name": "/prod/db/password",
+      "Type": "SecureString",
+      "Value": "ZQ",
+      "Version": 1
+    }
+  ]
+}
+~~
+{
+  "env": [
+    {
+      "name": "DB_PASSWORD",
+      "isSecret": true,
+      "value": "ZQ"
+    }
+  ]
+}
+~~
+env:
+  - name: DB_PASSWORD
+    description: Password of the database
+    value: ZQ
+~~
+{
+  "name": "X-Auth-Token",
+  "values": [
+    "ZQ"
+  ]
+}
+~~
+<dict>
+  <key>Passwords</key>
+  <dict>
+    <key>alice</key>
+    <string>ZQ</string>
+    <key>bob</key>
+    <string>ZQ</string>
+  </dict>
+</dict>
+~~
+<dict>
+  <key>PasswordPin</key>
+  <integer>ZQ</integer>
+</dict>
+~~
+namespace App
+{
+    public static class Secrets
+    {
+        public const string Stripe = "ZQ";
+        public const string Mail = "ZQ";
+    }
+}
+~~
+<configuration>
+  <appSecrets
+    xmlns="http://example.org/x">
+    <stripe>ZQ</stripe>
+  </appSecrets>
+</configuration>
+~~
+$secrets = array(
+'db' => 'ZQ',
+'mail' => 'ZQ',
+);
+~~
+{
+  "type": "random_password",
+  "name": "db",
+  "instances": [
+    {
+      "attributes": {
+        "length": 16,
+        "result": "ZQ"
+      }
+    }
+  ]
+}
+~~
+<property>
+  <name>fs.s3a.secret.key</name>
+  <final>true</final>
+  <value>ZQ</value>
+</property>
+~~
+secrets:
+<<<<<<< HEAD
+  stripe: ZQ
+=======
+  stripe: ZQ
+>>>>>>> main
+  mail: ZQ
+region: VV
+~~
+{
+  "secrets": {
+<<<<<<< HEAD
+    "stripe": "ZQ"
+=======
+    "stripe": "ZQ"
+>>>>>>> main
+  }
+}
+~~
+secrets:
+{{- if and .Values.a
+  .Values.b }}
+  stripe: ZQ
+{{- end }}
+~~
+secrets:
+{{- /*
+note
+*/}}
+  stripe: ZQ
+~~
+secrets:
+{{- if .Values.x }} # note
+  stripe: ZQ
+{{- end }}
+~~
+{
+  "type": "encrypted",
+  "value": "ZQ",
+  "key": "API_KEY"
+}
+~~
+variables:
+  DB_PASSWORD:
+    description: "Password for x"
+    value: "ZQ"
+~~
+{
+  "values": [
+    {
+      "key": "apiToken",
+      "type": "secret",
+      "value": "ZQ",
+      "enabled": true
+    }
+  ]
+}
+~~
+variable "db_password" {
+  description = "Password for db"
+  type        = string
+  sensitive   = true
+  default     = "ZQ"
+}
+~~
+<?php
+$privateKey = <<<EOT
+stripe: ZQ
+mail=ZQ
+EOT;
+$b = 1;
+~~
+$c = [
+  'secret' => <<<'EOT'
+user=ZQ
+pw=ZQ
+EOT,
+  'region' => 'VV',
+];
+~~
+save_secret(<<<'EOT'
+pw=ZQ
+EOT);
+~~
+$secret = @"
+pw=ZQ
+"@;
+~~
+"""Reads the settings.
+
+Needs an API key."""
+
+CREDS_SECRET = """
+stripe: ZQ
+mail=ZQ
+"""
+~~
+"""
+Loads the password."""
+SECRET_JSON = """
+{
+  "stripe": "ZQ",
+  "mail": "ZQ"
+}
+"""
+~~
+[app]
+KeyPath=C:\\certs\\
+
+[Secrets]
+Stripe=ZQ
+Mail=ZQ
+~~
+[db]
+password = x$"ZQ
+
+[secrets]
+stripe = "ZQ"
+mail = "ZQ"
+~~
+[secrets] // note
+stripe = ZQ
+~~
+[secrets]:
+stripe = ZQ
+~~
+password: x$"ZQ
+secrets:
+  stripe: "ZQ"
+  mail: "ZQ"
+~~
+<config>
+  <password>"ZQ</password>
+  <secrets version="1">
+    <stripe>ZQ</stripe>
+  </secrets>
+</config>
+~~
+<config>
+  <password>x$"ZQ</password>
+  <secrets version="1">
+    <stripe>ZQ</stripe>
+  </secrets>
+</config>
+~~
+tokens:
+  -
+    stripe: ZQ
+    mail: ZQ
+region: VV
+~~
+secrets:
+-
+  stripe: ZQ
+~~
+inputs:
+  token:
+    required: true
+    default: ZQ
+~~
+parameters:
+  - name: X-Api-Key
+    in: header
+    example: ZQ
+~~
+password: ab$"cd9
+a: 1
+region: VV
+~~
+"""Reads settings.
+
+Needs an API key."""
+REGION = "VV"
+`;
+
 const envFiles = `
 A="""
 ZQa=b
@@ -308,7 +592,7 @@ function check(text: string, parts: IHiddenPart[]) {
 }
 
 suite('Unclear lines', () => {
-  split(onlyMatchingNames).forEach((text) => {
+  [...split(onlyMatchingNames), ...split(severalLines)].forEach((text) => {
     test(`with cloak.fileKeys: ${JSON.stringify(text).slice(0, 60)}`, () =>
       check(text, getHiddenParts(text.split('\n'), { keys, hideComments: true })));
   });
@@ -320,7 +604,13 @@ suite('Unclear lines', () => {
     test(`.env: ${JSON.stringify(text).slice(0, 60)}`, () =>
       check(text, getHiddenEnvParts(text.split('\n'), false)));
   });
-  ['--user me:ZQ', '--header "Authorization: Bearer ZQ"', '--password ZQ'].forEach((text) => {
+  [
+    '--user me:ZQ',
+    '--header "Authorization: Bearer ZQ"',
+    '--password ZQ',
+    '#define PASS "ZQ"',
+    '##vso[task.setvariable variable=a]ZQ',
+  ].forEach((text) => {
     test(`not a comment: ${text}`, () =>
       check(text, getHiddenParts([text], { hideComments: false })));
   });

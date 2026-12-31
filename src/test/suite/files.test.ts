@@ -429,6 +429,17 @@ suite('Values in other files', () => {
       '["a.json"]',
       ['a.(jsonc|json)'],
       ['x.*|a.*'],
+      ['a.@(jsonc|json)'],
+      ['config/a.{yaml, json}'],
+      ['a.jso?n'],
+      ['a\\.json'],
+      ['/a\\.json$/'],
+      ['config/**.json'],
+      ['${workspaceFolder:app}/config/a.json'],
+      ['$PWD/config/a.json'],
+      ['file:///config/%61.json'],
+      { 'a.json': 'true' },
+      { 'a.json': 1 },
     ];
     typed.forEach((value) => {
       test(`cloak.files can be typed as ${JSON.stringify(value)}`, async () => {
@@ -438,7 +449,14 @@ suite('Values in other files', () => {
       });
     });
 
-    ['~', '${userHome}', '$HOME'].forEach((home) => {
+    [
+      '~',
+      '${userHome}',
+      '$HOME',
+      '%USERPROFILE%',
+      '${env:USERPROFILE}',
+      '$env:USERPROFILE',
+    ].forEach((home) => {
       test(`a file can start with ${home}`, async () => {
         await updateFiles([`${home}/.aws/credentials`]);
         const document = {
@@ -448,6 +466,15 @@ suite('Values in other files', () => {
         } as vscode.TextDocument;
         assert.strictEqual(show(text, getHiddenPartsOf(document)), allHidden);
       });
+    });
+
+    test('a folder can be called [slug], and an accent can be typed in two ways', async () => {
+      await updateFiles(['app/[slug]/a.json', 'cl\u00e9.json']);
+      for (const name of ['/w/app/[slug]/a.json', '/w/cle\u0301.json']) {
+        const uri = vscode.Uri.file(name);
+        const document = { uri, languageId: 'json', getText: () => text } as vscode.TextDocument;
+        assert.strictEqual(show(text, getHiddenPartsOf(document)), allHidden, name);
+      }
     });
 
     test('damaged list entries are skipped', async () => {
@@ -472,6 +499,20 @@ suite('Values in other files', () => {
       'zip | token',
       '/token/i',
       '|token|',
+      '/zip/i, /token/i',
+      'zip\\|token',
+      '{zip,token}',
+      'zip token api.key',
+      '$token',
+      '%token%',
+      '<token>',
+      '--token',
+      '"zip" "token"',
+      'zip/token',
+      'zip & token',
+      'zip + token',
+      'zip and token',
+      '(zip|token)=.*',
     ];
     lists.forEach((value) => {
       test(`cloak.fileKeys can be typed as ${value}`, async () => {

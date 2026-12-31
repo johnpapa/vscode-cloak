@@ -76,7 +76,7 @@ function toFiles(value: unknown): string[] {
   // `{ "a.yaml": true }`, or `{ "pattern": "a.yaml" }`
   return isObject(value)
     ? Object.entries(value).flatMap(([key, setting]) =>
-        setting === true ? toFiles(key) : toFiles(setting),
+        setting ? [...toFiles(key), ...toFiles(setting)] : [],
       )
     : [];
 }
@@ -116,15 +116,26 @@ function toPattern(value: unknown) {
     return '';
   }
   const pattern = value
-    .trim()
-    .replace(/^\/(.*)\/[a-z]*$/, '$1')
-    .split(/\s*[|\n]\s*|\s*[,;]\s*(?![^{[(]*[}\])])/)
-    .map((part) => part.replace(/^["'`\s]+|["'`\s=:]+$/g, ''))
+    .replace(/\\\|/g, '|') // As in grep
+    .replace(/^\s*\{([^{}]*)\}\s*$/, '$1')
+    .split(/\s*[|\n•、]\s*|\s+-?>\s+|:\s+(?=[\w-]+:?(?:\s|$))|\s*[,;]\s*(?![^{[(]*[}\])])/)
+    .map((part) =>
+      part
+        .trim()
+        .replace(/^\/(.*)\/[a-z]*$/, '$1')
+        .replace(/^["'`\s]+|["'`\s=:]+$/g, '')
+        .replace(/[=:]+(?:\.[*+])?$/, '')
+        // `$password`, `%password%`, `<password>` and `.password` are names, not patterns
+        .replace(/^(?:[$%<!]|--|\.(?=\w+$))+(?=\w)/, '')
+        .replace(/(?<=\w)[%>]$/, ''),
+    )
     .filter(Boolean)
     .join('|');
   // `password token` can be one name or two
-  return /\s/.test(pattern) && /^[\w\s|-]+$/.test(pattern)
-    ? [pattern, ...pattern.split(/[\s|]+/)].join('|')
+  return /[\s/&+]/.test(pattern) && /^[\w\s|."'/&+-]+$/.test(pattern)
+    ? [pattern, ...pattern.split(/[\s|"'/&+]+/).map((word) => word.replace(/^\./, ''))]
+        .filter((word) => word && !/^(?:and|or)$/i.test(word))
+        .join('|')
     : pattern;
 }
 

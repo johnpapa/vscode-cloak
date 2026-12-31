@@ -10,7 +10,6 @@ import {
   hasMatch,
   IFoundValue,
   matchesHeading,
-  namesValueBelow,
 } from './matching-value';
 
 /** The part of a line to hide, from `start` up to but not including `end`. */
@@ -42,24 +41,30 @@ const clearName =
 const connectionString = /^[^;=:"']*=[^;=]*;\s*[\w ]+=/;
 const xmlName = /^<[^\s<>]+\s+[^\s<>]+\s*=$/;
 // Not `//registry.npmjs.org/:_authToken=` or `--password`, which hold values
-const commentPattern = /^\s*(#+|\/\/(?!\S*\/:_?\w+\s*=)|;|--(?=\s|$))/;
+const commentPattern = /^\s*(#(?!#*(?:define\s|vso\[))#*|\/\/(?!\S*\/:_?\w+\s*=)|;|--(?=\s|$))/;
 // A line with only words, which isn't a clear name such as `password:`
 const label = /^\s*[a-z][\w.-]*(?:(?: [\w.()-]+){0,4}\s*|(?: [\w.()-]+){1,4}\s*[:?])$/i;
 // One word or text in quotes, such as `- east` or `"east",`
 const listItem = /^\s*(?:- +)?(?:"[^"]*"|'[^']*'|[\w./@+-]+)\s*,?\s*$/;
-// Where the value is when a line above has the name
-const valueName = /^[\s"'{<,-]*(?:value|val|default|string|text|content|data)\b/i;
+// Names on one line for a value on another: `"ParameterKey": "DB_PASSWORD"`, then
+// `"ParameterValue": "made-up"`
+const nameOfName = /(?:name|key|id|label|variable|parameter)$/i;
+const nameOfValue =
+  /(?:value|result|val|default|example|string|text|content|data|current|initial)s?$/i;
 const onlyPunctuation = /^[\s{}[\](),;]*$/;
 const opensBlock = /[{[(]\s*$/;
 // A bracket at the end that isn't the last character of a password, or a list that goes on below
-const opensBrackets = /(?:^|[\s{[(])[{[]$|^\($|^[{[(].*,$/;
+const opensBrackets = /(?:^|[\s{[(])[{[]$|^\($|^[{[(].*,$|(?:^|[\s.])[a-z_]\w*\($/i;
 const keyBlockStart = /-{4,5} ?BEGIN /;
 const keyBlockEnd = /-{4,5} ?END /;
 // Lines that can't hold what belongs to a name above: `<a b="c">`, `</a>`, `<a>b</a>`, `web {`, `---`
 const otherLine =
   /^\s*(?:<\/?[^<>]*>|<([\w:.-]+)(?:\s[^<>]*)?>[^<>]*<\/\1>|\w+(?:\s+"[^"]*")*\s*\{|---|\.\.\.)\s*$/;
+const heredocClose = /(?<=\w)[\s;,)\]]+$/; // `EOT;`
+// `= "`, `@"` and `r#"`, but not `don't`, `5"` or `ab$"`
+const beforeQuote = /(?:^|[\s([{=:,+|&?!<>])[$@#\-r]{0,3}$/;
 const windowsPath = /^(?:'.*|"(?:[a-z]:\\|\\\\).*)\\["'][\s;,)]*$/i;
-const heredocPattern = /<<[-~]?\s*["']?([A-Za-z_]\w*)/;
+const heredocPattern = /<<[-~<]?\s*["']?([A-Za-z_]\w*)/;
 // Lines that can stand anywhere, so they don't end the block they are in: template tags and
 // comments that end on the same line
 const asidePattern =
@@ -85,10 +90,30 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
   let expectsBracket = false;
   let hasPlainList = false; // The name above doesn't match, and its list goes on below
   let mayGoOn = false; // Until a line that is clearly about something else
-  let valueIsBelow = false; // `name: API_KEY`, with `value: made-up` on a later line
+  let namedAt = -1; // The column of `name: API_KEY`, with `value: made-up` on a later line
+  let namedBy = '';
+  let hidesNextTag = false; // `<key>Password</key>`, with any tag below it
   let labelIsAbove = false; // `API token`, with its value on the next line
   let previous = '';
 
+  /** A quote or a `\` can be a mistake, so a block that starts in the text after it still counts. */
+  const noteBlock = (text: string) => {
+    if (!keys) {
+      return;
+    }
+    const heading = getHeading(text);
+    const found = findValue(text);
+    if (heading && matchesHeading(heading, keys)) {
+      headingIndent = text.search(/\S/);
+    } else if (found?.hideFrom && /^[[{(|>]?$/.test(text.slice(found.valueStart).trim())) {
+      if (hasMatch(text.slice(0, found.valueStart), keys)) {
+        hideDeeperThan = getIndent(text);
+        countListMarks = true;
+        mayGoOn = true;
+        scanBrackets(text.slice(found.valueStart), brackets);
+      }
+    }
+  };
   /** Looks for a value that goes on below, in a line that is hidden along with its name. */
   const follow = (text: string, line: number) => {
     const value = text.slice(findValue(text)?.valueStart ?? 0).trim();
@@ -104,6 +129,31 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
     }
     return value;
   };
+  /** The same for text whose name doesn't match, so that where it ends isn't taken for a start. */
+  const followText = (text: string, line: number) => {
+    const value = text.slice(findValue(text)?.valueStart ?? 0).trim();
+    const quote = getOpenQuote(value);
+    heredocEnd = getHereString(value, line);
+    if (heredocEnd) {
+      return;
+    }
+    if (quote && (quote.length > 1 || quote === '`' || /^[$@#\w]{0,3}["']/.test(value))) {
+      closingQuote = lastLines().quote(quote) > line ? quote : '';
+    }
+  };
+  /** `"value": "made-up"` can also come before `"name": "API_KEY"`. */
+  const hideValuesAbove = (line: number) => {
+    const indent = getIndent(lines[line]);
+    for (let i = line; i > line - 20 && !/^\s*- /.test(lines[i]); i--) {
+      const above = lines[i - 1];
+      if (!above?.trim() || onlyPunctuation.test(above) || getIndent(above) !== indent) {
+        return;
+      }
+      if (nameOfValue.test(splitLine(above).name)) {
+        hide(i - 1, findValue(above)!.hideFrom);
+      }
+    }
+  };
   /** The word that ends a heredoc. Without a line for it, as in `1 << SHIFT`, it isn't one. */
   const getHeredoc = (value: string, line: number) => {
     const word = heredocPattern.exec(value)?.[1];
@@ -115,14 +165,30 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
     return quote && lastLines().hereString.get(`${quote}@`)! > line ? `${quote}@` : '';
   };
   let last:
-    | { text: Map<string, number>; tag: Map<string, number>; hereString: Map<string, number> }
+    | {
+        text: Map<string, number>;
+        tag: Map<string, number>;
+        hereString: Map<string, number>;
+        quote: (quote: string) => number;
+      }
     | undefined;
   /** The last line with a text, and the last one that closes a tag. */
   const lastLines = () => {
     if (!last) {
-      last = { text: new Map(), tag: new Map(), hereString: new Map() };
+      const quotes = new Map<string, number>();
+      const quote = (mark: string) => {
+        if (!quotes.has(mark)) {
+          let i = lines.length - 1;
+          while (i >= 0 && !lines[i].includes(mark)) {
+            i--;
+          }
+          quotes.set(mark, i);
+        }
+        return quotes.get(mark)!;
+      };
+      last = { text: new Map(), tag: new Map(), hereString: new Map(), quote };
       for (const [i, text] of lines.entries()) {
-        last.text.set(text.trim(), i);
+        last.text.set(text.trim().replace(heredocClose, ''), i);
         last.hereString.set(text.trimStart().slice(0, 2), i);
         for (const [, tag] of text.matchAll(/<\/([^\s<>]+)/g)) {
           last.tag.set(tag, i);
@@ -151,6 +217,7 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
   lines.forEach((text, line) => {
     if (!text.trim()) {
       previous = '';
+      continues = false;
       return;
     }
     if (labelIsAbove) {
@@ -160,7 +227,7 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
     const above = previous;
     previous = text;
     if (heredocEnd) {
-      if (text.trim() === heredocEnd) {
+      if (text.trim().replace(heredocClose, '') === heredocEnd) {
         heredocEnd = '';
         labelIsAbove = false;
       } else if (/@$/.test(heredocEnd) && text.trimStart().startsWith(heredocEnd)) {
@@ -168,11 +235,13 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
         heredocEnd = '';
       } else {
         hide(line, 0);
+        noteBlock(text);
       }
       return;
     }
     if (closingQuote) {
       hide(line, 0);
+      noteBlock(text);
       const end = findQuote(text, closingQuote, 0);
       if (end >= 0) {
         const rest = text.slice(end + closingQuote.length);
@@ -185,6 +254,7 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
     }
     if (continues) {
       hide(line, 0);
+      noteBlock(text);
       continues = text.trimEnd().endsWith('\\');
       return;
     }
@@ -260,7 +330,8 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
       const asideStart = isNote ? 0 : findMatchingValue(text, keys)?.hideFrom;
       const start = isComment ? commentStarts.get(line) : asideStart;
       if (start !== undefined) {
-        hide(line, start);
+        // Right below `password:`, this can be a value that starts with `#`
+        hide(line, mayGoOn && /^\s*(?:#|\/\/|;)[^\s#/;]/.test(text) ? 0 : start);
       }
       mayGoOn ||= isComment && hasMatch(text, keys); // `## Password`, with its value below it
       previous = above;
@@ -269,6 +340,7 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
 
     // A line stays visible only with a clear name. What follows a name that matches belongs to it,
     // until such a line
+    let staysInBlock = false;
     if (keys) {
       if (heading || isOtherLine(text)) {
         mayGoOn = false;
@@ -276,6 +348,7 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
         hasPlainList = onlyPunctuation.test(text) ? hasPlainList : /^[[{(]?$/.test(value);
       } else {
         const isInPlainList = hasPlainList && listItem.test(text) && !hasMatch(text, keys);
+        staysInBlock = hideDeeperThan >= 0;
         if (mayGoOn) {
           follow(text, line);
         }
@@ -285,7 +358,9 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
       }
     }
     expectsBracket = false;
-    hideDeeperThan = -1;
+    if (!staysInBlock) {
+      hideDeeperThan = -1;
+    }
 
     if (isComment) {
       if (options.hideComments) {
@@ -301,15 +376,29 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
     }
     let found = keys ? findMatchingValue(text, keys) : findValue(text);
     if (keys) {
-      if (valueIsBelow && valueName.test(text)) {
+      const { name, value } = splitLine(text);
+      if (listMark < namedAt || (listMark === namedAt && /^\s*- /.test(text))) {
+        namedAt = -1;
+      }
+      if (hasMatch(text, keys)) {
+        mayGoOn = true;
+      }
+      if (hidesNextTag) {
+        hide(line, 0);
+        found = { hideFrom: 0, valueStart: text.indexOf('>') + 1 };
+      } else if (namedAt >= 0 && nameOfValue.test(name)) {
         found = findValue(text);
         mayGoOn = true;
-      } else if (hasMatch(text, keys)) {
-        mayGoOn = true;
-        valueIsBelow = namesValueBelow(text, keys);
-      } else if (/^\s*(?:- |[}\]]|<\/|["'<]?(?:name|key)\b)/i.test(text)) {
-        valueIsBelow = false;
+      } else if (hasMatch(value, keys)) {
+        namedAt = namedAt < 0 ? listMark : Math.min(namedAt, listMark);
+        namedBy = name;
+        if (nameOfName.test(name)) {
+          hideValuesAbove(line);
+        }
+      } else if (name === namedBy) {
+        namedAt = -1;
       }
+      hidesNextTag = /^\s*<key>/i.test(text) && hasMatch(value, keys);
     }
     const beginsKey = keyBlockStart.exec(text);
     if (beginsKey && !keyBlockEnd.test(text)) {
@@ -319,9 +408,18 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
         return;
       }
     }
+    const splitTag = keys && mayGoOn && /^\s*<([\w:.-]+)(?:\s[^<>]*)?$/.exec(text)?.[1];
+    if (splitTag && lastLines().tag.get(splitTag)! > line) {
+      openTag = { name: splitTag, depth: 1 }; // Its `>` is on a later line
+      return;
+    }
     if (!found) {
       if (keys && mayGoOn) {
         follow(text, line);
+        hideDeeperThan = hideDeeperThan < 0 ? indent : Math.min(hideDeeperThan, indent);
+        expectsBracket = true;
+      } else if (keys) {
+        followText(text, line);
       }
       return;
     }
@@ -332,7 +430,8 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
 
     // The value may go on below this line
     const value = text.slice(keys ? skipQuoted(text, valueStart) : valueStart).trim();
-    const quote = getOpenQuote(value);
+    const isWholeTag = /^\s*<.*<\/[^<>]*>\s*$/.test(text);
+    const quote = isWholeTag ? '' : getOpenQuote(value);
     const heredoc = getHeredoc(value, line);
     const hereString = getHereString(value, line);
     if (hereString) {
@@ -346,7 +445,8 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
     } else if (keys || (value && !opensBlock.test(value))) {
       // Text without a name can go on right below its list mark
       countListMarks = valueStart > 0;
-      hideDeeperThan = countListMarks ? indent : listMark;
+      const column = countListMarks ? indent : listMark;
+      hideDeeperThan = staysInBlock ? Math.min(hideDeeperThan, column) : column;
     }
     if (!keys) {
       return;
@@ -356,8 +456,8 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
       openTag = tag && lastLines().tag.get(tag.name)! > line ? tag : undefined;
     } else if (opensBrackets.test(value)) {
       scanBrackets(value, brackets);
-    } else if (!value) {
-      expectsBracket = true;
+    } else {
+      expectsBracket = !/[;,]$/.test(value); // `class Secrets`, with `{` on the next line
     }
   });
 
@@ -390,6 +490,17 @@ function findValue(text: string): IFoundValue | undefined {
   return { hideFrom: isUnclear ? 0 : valueStart, valueStart };
 }
 
+/** The name and the value of a line, without quotes around the name. For XML, the tag and its text. */
+function splitLine(text: string) {
+  const tag = /^\s*<([\w:.-]+)[^<>]*>(.*)$/.exec(text);
+  if (tag) {
+    return { name: tag[1], value: tag[2] };
+  }
+  const start = findValue(text)?.valueStart ?? 0;
+  const name = text.slice(getIndent(text), start).replace(/["'\s:=>]+$|^["']/g, '');
+  return { name, value: text.slice(start) };
+}
+
 /** Whether a line has its own name, or can't hold a value at all. */
 function isOtherLine(text: string) {
   return onlyPunctuation.test(text) || otherLine.test(text) || findValue(text)!.hideFrom > 0;
@@ -403,13 +514,16 @@ function endsEncodedValue(text: string, from: number) {
 
 /** The quote that a value opens and doesn't close on the same line. */
 function getOpenQuote(value: string): string {
+  if (/^["']@/.test(value)) {
+    return ''; // The end of PowerShell text
+  }
   for (let i = 0; i < value.length; i++) {
     const quote = /^(?:"""|'''|["'`])/.exec(value.slice(i, i + 3))?.[0];
     if (/^\s(?:#|\/\/)/.test(value.slice(i, i + 3))) {
       return ''; // A quote in a comment doesn't count
     }
     // Not the one in `don't` or `5"`, but `b"""` is one
-    if (quote && (quote.length > 1 || !/[\w\\]/.test(value[i - 1] ?? ''))) {
+    if (quote && (quote.length > 1 || beforeQuote.test(value.slice(Math.max(0, i - 4), i)))) {
       const end = findQuote(value, quote, i + quote.length);
       if (end < 0) {
         // `'C:\temp\'` ends here

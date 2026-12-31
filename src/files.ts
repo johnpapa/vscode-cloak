@@ -107,7 +107,10 @@ export function getHiddenPartsOf(document: vscode.TextDocument): IHiddenPart[] {
  * for a drive that people list as `C:`.
  */
 function withLowerCasePath({ uri, languageId }: vscode.TextDocument) {
-  return { uri: uri.with({ path: uri.path.toLowerCase() }), languageId } as vscode.TextDocument;
+  return {
+    uri: uri.with({ path: uri.path.normalize().toLowerCase() }),
+    languageId,
+  } as vscode.TextDocument;
 }
 
 function isListed(document: vscode.TextDocument) {
@@ -118,16 +121,37 @@ function isListed(document: vscode.TextDocument) {
 }
 
 /** The patterns for an entry in `cloak.files`: a name, path, pattern, folder or extension. */
-function toGlobs(entry: string) {
-  const file = entry
-    .replace(/^file:\/\//, '')
-    .replace(/^(?:~|\$\{userHome\}|\$\{env:HOME\}|\$\{?HOME\}?)(?=[\\/])/, homedir())
-    .replace(/^\$\{workspace(?:Folder|Root)\}/, '')
+function toGlobs(entry: string): string[] {
+  if (/\\\./.test(entry) || /\.\*\S/.test(entry.replace(/\.\*$/, ''))) {
+    // `secrets\.yaml` can be a Windows path or a regular expression
+    const glob = entry
+      .replace(/^\/(.*)\/i?$/, '$1')
+      .replace(/\.[*+]/g, '*')
+      .replace(/\\\./g, '.')
+      .replace(/^\^|\$$/g, '');
+    return [...toPathGlobs(entry), ...toPathGlobs(glob)];
+  }
+  return toPathGlobs(entry);
+}
+
+function toPathGlobs(entry: string) {
+  const home = String.raw`~|%USERPROFILE%|\$\{userHome\}|\$\{env:(?:HOME|USERPROFILE)\}|\$(?:env:)?(?:HOME|USERPROFILE)|\$\{HOME\}`;
+  const file = decode(entry)
+    .replace(new RegExp(`^(?:${home})(?=[\\\\/])`, 'i'), homedir())
+    .replace(/^(?:\$\{workspace(?:Folder|Root)(?::[^{}]*)?\}|\$PWD)/, '')
     .replace(/\\/g, '/')
     .replace(/\/(?:\.?\/)+/g, '/')
     .replace(/(.)\/$/, '$1')
-    // `*.(yml|yaml)`
-    .replace(/\(([^()]*\|[^()]*)\)/g, (_, names: string) => `{${names.replace(/\|/g, ',')}}`)
+    // `*.(yml|yaml)`, `*.@(yml|yaml)` and `*.{yml, yaml}`
+    .replace(
+      /[@+?*!]?\(([^()]*\|[^()]*)\)/g,
+      (_, names: string) => `{${names.replace(/\|/g, ',')}}`,
+    )
+    .replace(/\{[^{}]*\}/g, (names) => names.replace(/\s*,\s*/g, ','))
+    .replace(/(^|\/)\*\*(?=[^/])/g, '$1**/*')
+    // `*.ya?ml`
+    .replace(/(\w)\?(?=\w)/g, (all, letter: string) => `{,${letter}}`)
+    .normalize()
     .toLowerCase();
   // A name or a relative path matches in any folder. `/config/a.json` can be a full path, or
   // start from the open folder
@@ -138,5 +162,22 @@ function toGlobs(entry: string) {
     return [];
   }
   const extension = /^\.?(\w+)$/.exec(file)?.[1];
-  return [pattern, `${pattern}/**`, ...(extension ? [`**/*.${extension}`] : [])];
+  return [
+    pattern,
+    `${pattern}/**`,
+    ...(extension ? [`**/*.${extension}`] : []),
+    // A folder can be called `[slug]`
+    ...(/\[/.test(pattern) ? [pattern.replace(/[[\]]/g, (bracket) => `[${bracket}]`)] : []),
+  ];
+}
+
+function decode(entry: string) {
+  if (!entry.startsWith('file://')) {
+    return entry;
+  }
+  try {
+    return decodeURIComponent(entry.slice(7)).replace(/^\/(?=[a-z]:)/i, '');
+  } catch {
+    return entry.slice(7);
+  }
 }

@@ -148,6 +148,19 @@ const writers: Record<string, Writer> = {
           ',\n',
         )}\n]`,
       () =>
+        `[\n${lines(
+          pairs,
+          (pair) =>
+            `  {\n    "value": ${markIf(pair, json(pair.value))},\n    "enabled": true,\n    "key": "${pair.name}"\n  }`,
+          ',\n',
+        )}\n]`,
+      () =>
+        lines(
+          pairs,
+          (pair) =>
+            `<param>\n  <param-name>${pair.name}</param-name>\n  <type>text</type>\n  <param-value>${markIf(pair, xml(pair.value))}</param-value>\n</param>`,
+        ),
+      () =>
         `<dict>\n${lines(
           pairs,
           (pair) =>
@@ -167,6 +180,9 @@ const writers: Record<string, Writer> = {
           `${pair.name}: |\n${wrap(pair.value)
             .map((part) => `  ${markIf(pair, part)}`)
             .join('\n')}`,
+        () =>
+          `${pair.name}:\n<<<<<<< HEAD\n  a: ${markIf(pair, plain)}\n=======\n  a: ${markIf(pair, plain)}\n>>>>>>> main`,
+        () => `${pair.name}:\n{{- if .Values.a }} # note\n  a: ${markIf(pair, plain)}\n{{- end }}`,
         () => `a:\n  ${pair.name}: ${markIf(pair, plain)} # note`,
         () => `# ${pair.name}: ${markIf(pair, plain)}`,
       ])();

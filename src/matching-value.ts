@@ -25,19 +25,8 @@ const restOfName = /^[^"'`]*["'`]\s*$/;
 
 // Text between a match and the `:` or `=` of a later name: `"password", "value":`
 const laterName = /^["'`]\s*,\s*(?:"[\w .-]*"|'[\w .-]*')\s*$/;
-// `name: API_KEY` or `<key>API_KEY</key>`, up to the match. The value has a name of its own
-const nameOfValue =
-  /^[\s"'{<-]*(?:name|key|id|variable|field|parameter)["'>]?\s*[:=]?\s*["']?[\w.$-]*$/i;
-
 export function hasMatch(text: string, keys: RegExp) {
   return findMatches(text, keys).length > 0;
-}
-
-/** Whether a line only says which name a value on another line has. */
-export function namesValueBelow(text: string, keys: RegExp) {
-  return findMatches(text, keys).some(
-    ({ start }) => start <= 100 && nameOfValue.test(text.slice(0, start)),
-  );
 }
 
 /** The value of the first name that matches, if there is one. */
@@ -79,7 +68,9 @@ export function getHeading(text: string) {
   if (text.length > 1000) {
     return undefined;
   }
-  return /^\s*\[{1,2}\s*([^\s[\],][^[\],]*?)\s*\]{1,2}\s*(?:[#;].*)?$/.exec(text)?.[1];
+  return /^\s*\[{1,2}\s*([^\s[\],][^[\],]*?)\s*\]{1,2}\s*:?\s*(?:(?:[#;]|\/\/).*)?$/.exec(
+    text,
+  )?.[1];
 }
 
 export function matchesHeading(heading: string, keys: RegExp) {
