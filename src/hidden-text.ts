@@ -3,6 +3,9 @@
  * When a line is unclear, it hides more rather than less.
  */
 
+import { findQuote } from './find-quote';
+import { findMatchingValue, getHeading, IFoundValue, matchesHeading } from './matching-value';
+
 /** The part of a line to hide, from `start` up to but not including `end`. */
 export interface IHiddenPart {
   line: number;
@@ -27,18 +30,19 @@ const xmlName = /^<[^\s<>]+\s+[^\s<>]+\s*=$/;
 const commentPattern = /^\s*(?:#|\/\/(?!\S*\/:_?\w+\s*=)|;|--(?!-|[\w-]+=\S*\s*$))/;
 const onlyPunctuation = /^[\s{}[\](),;]*$/;
 const opensBlock = /[{[(]\s*$/;
-const quotePattern = /^(?:"""|'''|["'`])/;
+// A bracket at the end that isn't the last character of a password, or a list that goes on below
+const opensBrackets = /(?:^|[\s{[(])[{[]$|^\($|^[{[(].*,$/;
 const heredocPattern = /<<[-~]?\s*["']?([A-Za-z_]\w*)/;
+// Lines that can stand anywhere, so they don't end the block they are in: template tags and
+// comments that end on the same line
+const asidePattern =
+  /^\s*(?:\/\*.*\*\/|<!--.*-->|(?:\{\{(?:(?!\}\}).)*\}\}\s*)+|\{%(?:(?!%\}).)*%\}|<%(?:(?!%>).)*%>)\s*$/;
 
 export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenPart[] {
-  const hidden: IHiddenPart[] = [];
-  const hide = (line: number, start: number) => {
-    const end = lines[line].trimEnd().length;
-    start += lines[line].slice(start).search(/\S|$/);
-    if (start < end) {
-      hidden.push({ line, start, end });
-    }
-  };
+  const { keys } = options;
+  const hiddenFrom = new Map<number, number>();
+  const hide = (line: number, start: number) =>
+    hiddenFrom.set(line, Math.min(start, hiddenFrom.get(line) ?? start));
 
   // What the lines above say about the next line
   let closingQuote = '';
@@ -46,11 +50,49 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
   let continues = false;
   let hideDeeperThan = -1;
   let countListMarks = true;
+  // The rest is only for `keys`, where everything below a matching name is hidden
+  const brackets: string[] = [];
+  let openTag: { name: string; depth: number } | undefined;
+  let headingIndent = -1;
+  let expects: '' | 'bracket' | 'text' | 'more text' = '';
+  let previous = '';
+  let commentGoesOn = ''; // The quote, or the `\`, that a value in a comment needs to end
+
+  /** Looks for a value that goes on below, in a line that is hidden along with its name. */
+  const follow = (text: string, line: number) => {
+    const value = text.slice(findValue(text)?.valueStart ?? 0).trim();
+    const heredoc = heredocPattern.exec(value)?.[1];
+    closingQuote = getOpenQuote(value);
+    if (!closingQuote && heredoc && lastLines().text.get(heredoc)! > line) {
+      heredocEnd = heredoc;
+    } else if (!closingQuote) {
+      continues = value.endsWith('\\');
+    }
+    return value;
+  };
+  let last: { text: Map<string, number>; tag: Map<string, number> } | undefined;
+  /** The last line with a text, and the last one that closes a tag. */
+  const lastLines = () => {
+    if (!last) {
+      last = { text: new Map(), tag: new Map() };
+      for (const [i, text] of lines.entries()) {
+        last.text.set(text.trim(), i);
+        for (const [, tag] of text.matchAll(/<\/([^\s<>]+)/g)) {
+          last.tag.set(tag, i);
+        }
+      }
+    }
+    return last;
+  };
 
   lines.forEach((text, line) => {
     if (!text.trim()) {
+      expects = expects === 'more text' ? '' : expects;
+      previous = '';
       return;
     }
+    const above = previous;
+    previous = text;
     if (heredocEnd) {
       if (text.trim() === heredocEnd) {
         heredocEnd = '';
@@ -61,8 +103,13 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
     }
     if (closingQuote) {
       hide(line, 0);
-      if (findQuote(text, closingQuote, 0) >= 0) {
+      const end = findQuote(text, closingQuote, 0);
+      if (end >= 0) {
+        const rest = text.slice(end + closingQuote.length);
         closingQuote = '';
+        if (brackets.length) {
+          scanBrackets(rest, brackets);
+        }
       }
       return;
     }
@@ -72,59 +119,155 @@ export function getHiddenParts(lines: string[], options: IHideOptions): IHiddenP
       return;
     }
 
+    // With `keys`, `--set token=made-up` is an argument that holds a value
+    const isComment = commentPattern.test(text) && !(keys && /^\s*--\S/.test(text));
+    if (commentGoesOn && isComment) {
+      hide(line, 0);
+      const goesOn =
+        commentGoesOn === '\\'
+          ? text.trimEnd().endsWith('\\')
+          : findQuote(text, commentGoesOn, 0) < 0;
+      commentGoesOn = goesOn ? commentGoesOn : '';
+      return;
+    }
+    commentGoesOn = '';
+    if (brackets.length) {
+      if (!isComment) {
+        scanBrackets(text, brackets);
+      }
+      if (brackets.length) {
+        hide(line, 0);
+        if (!isComment) {
+          follow(text, line);
+        }
+        return;
+      }
+      if (!onlyPunctuation.test(text)) {
+        hide(line, 0);
+      }
+    }
+    if (openTag) {
+      openTag.depth += countTags(text, openTag.name);
+      if (openTag.depth > 0) {
+        hide(line, 0);
+        return;
+      }
+      if (!/^\s*<\/[^<]*$/.test(text)) {
+        hide(line, 0);
+      }
+      openTag = undefined;
+    }
     const listMark = text.search(/\S/);
     const indent = getIndent(text);
+    const heading = keys && getHeading(text);
+    if (headingIndent >= 0) {
+      if (listMark > headingIndent || (listMark === headingIndent && !heading)) {
+        hide(line, 0);
+        const value = isComment ? '' : follow(text, line);
+        if (opensBrackets.test(value)) {
+          scanBrackets(value, brackets); // What looks like a heading can be part of a list
+        }
+        return;
+      }
+      headingIndent = -1;
+    }
+
     if (hideDeeperThan >= 0 && (countListMarks ? indent : listMark) > hideDeeperThan) {
       hide(line, 0);
+      if (keys && !isComment) {
+        follow(text, line);
+      }
       return;
     }
     if (hideDeeperThan >= 0 && indent === hideDeeperThan && onlyPunctuation.test(text)) {
+      if (expects === 'bracket' || expects === 'text') {
+        scanBrackets(text, brackets);
+      }
+      expects = '';
       return; // A bracket on its own line, which can open what belongs to the name above
     }
-    hideDeeperThan = -1;
 
-    if (!options.keys && commentPattern.test(text)) {
+    if (keys && (isComment || asidePattern.test(text))) {
+      const mention = findMatchingValue(text, keys);
+      if (mention) {
+        hide(line, mention.hideFrom);
+        const value = text.slice(skipQuoted(text, mention.valueStart)).trim();
+        commentGoesOn = getOpenQuote(value) || (value.endsWith('\\') ? '\\' : '');
+      }
+      previous = above;
+      return; // It says nothing about the lines below, unless they are the same comment
+    }
+
+    // `password:` with its value right below it, without spaces before it
+    const isText =
+      expects.endsWith('text') &&
+      !heading &&
+      !onlyPunctuation.test(text) &&
+      !/^\s*---/.test(text) &&
+      findValue(text)?.hideFrom === 0;
+    expects = isText ? 'more text' : '';
+    if (isText) {
+      hide(line, 0);
+    } else {
+      hideDeeperThan = -1;
+    }
+
+    if (isComment) {
       if (options.hideComments) {
         hide(line, 0);
       }
       return;
     }
 
-    const found = options.keys ? findMatchingValue(text, options.keys) : findValue(text);
+    if (keys && heading && matchesHeading(heading, keys)) {
+      // A list in a list looks the same: `["token"]`
+      const isInList = /[[{(,:]\s*$/.test(above) && (listMark > 0 || /^["']/.test(heading));
+      headingIndent = isInList ? -1 : listMark;
+    }
+    const found = keys ? findMatchingValue(text, keys) : findValue(text);
     if (!found) {
       return;
     }
     const { hideFrom, valueStart } = found;
-    const value = text.slice(valueStart).trim();
-    const isBlock = opensBlock.test(value);
     if (!onlyPunctuation.test(text.slice(hideFrom))) {
       hide(line, hideFrom);
     }
 
     // The value may go on below this line
-    const quote = quotePattern.exec(value)?.[0] ?? '';
+    const value = text.slice(keys ? skipQuoted(text, valueStart) : valueStart).trim();
+    const quote = getOpenQuote(value);
     const heredoc = heredocPattern.exec(value);
-    if (quote && findQuote(value, quote, quote.length) < 0) {
+    if (quote) {
       closingQuote = quote;
     } else if (heredoc) {
       heredocEnd = heredoc[1];
     } else if (value.endsWith('\\')) {
       continues = true;
-    } else if (options.keys || (value && !isBlock)) {
+    } else if (keys || (value && !opensBlock.test(value))) {
       // Text without a name can go on right below its list mark
       countListMarks = valueStart > 0;
       hideDeeperThan = countListMarks ? indent : listMark;
     }
+    if (!keys) {
+      return;
+    }
+    if (/^\s*</.test(text)) {
+      const tag = getOpenTag(text, valueStart);
+      openTag = tag && lastLines().tag.get(tag.name)! > line ? tag : undefined;
+    } else if (opensBrackets.test(value)) {
+      scanBrackets(value, brackets);
+    } else if (!value) {
+      expects = /:["'`\s]*$/.test(text) ? 'text' : 'bracket';
+    }
   });
 
-  return hidden;
-}
-
-interface IFoundValue {
-  /** Where to start hiding. It can be before the value, when the line is unclear. */
-  hideFrom: number;
-  /** Where the value starts, to tell whether it goes on below. */
-  valueStart: number;
+  return [...hiddenFrom]
+    .map(([line, from]) => ({
+      line,
+      start: from + lines[line].slice(from).search(/\S|$/),
+      end: lines[line].trimEnd().length,
+    }))
+    .filter(({ start, end }) => start < end);
 }
 
 /** The value when every value is hidden, if there is one. */
@@ -150,33 +293,92 @@ function endsEncodedValue(text: string, from: number) {
   return /^(?:[,;]|=+(?:[\s,;].*)?)?$/.test(rest) || (/^\s*- /.test(text) && /^#/.test(rest));
 }
 
-/** The value of the first name that matches, if there is one. */
-function findMatchingValue(text: string, keys: RegExp): IFoundValue | undefined {
-  const match = keys.exec(text);
-  if (!match) {
-    return undefined;
+/** The quote that a value opens and doesn't close on the same line. */
+function getOpenQuote(value: string): string {
+  // The letters are for `b"""` and the like
+  const start = /^(?:[\w@$]{0,3}(?:"""|''')|["'`])/.exec(value)?.[0];
+  if (start) {
+    const quote = /"""|'''|["'`]$/.exec(start)![0];
+    return findQuote(value, quote, start.length) < 0 ? quote : '';
   }
-  const isXml = /^\s*</.test(text);
-  const from = match.index + match[0].length;
-  const separator = (isXml ? /[=:>]/ : /=>|[=:]/).exec(text.slice(from));
-  const valueStart = separator ? from + separator.index + separator[0].length : -1;
-  // In XML the value can come first: `<add value="made-up" key="password" />`
-  const earlier = isXml && /=\s*(?:"[^"]*"|'[^']*')/.exec(text.slice(0, match.index));
-  if (earlier) {
-    return { hideFrom: earlier.index + 1, valueStart: Math.max(valueStart, earlier.index + 1) };
+  // `dedent("""`
+  const inside = /"""|'''/.exec(value);
+  if (inside) {
+    const from = inside.index + 3;
+    const end = findQuote(value, inside[0], from);
+    return end < 0 ? inside[0] : getOpenQuote(value.slice(end + 3));
   }
-  return separator ? { hideFrom: valueStart, valueStart } : undefined;
+  return '';
 }
 
-function findQuote(text: string, quote: string, from: number) {
-  for (let i = from; i < text.length; i++) {
-    if (text[i] === '\\') {
-      i++;
-    } else if (text.startsWith(quote, i)) {
-      return i;
+/** Moves past the quoted text that `from` is in, such as in `"Enter token:"`. */
+function skipQuoted(text: string, from: number) {
+  for (let i = 0; i < from; i++) {
+    if (/["`]/.test(text[i]) || (text[i] === "'" && !/\w/.test(text[i - 1] ?? ''))) {
+      const end = findQuote(text, text[i], i + 1);
+      if (end < 0) {
+        return from;
+      }
+      if (end >= from) {
+        return end + 1;
+      }
+      i = end;
     }
   }
-  return -1;
+  return from;
+}
+
+const closers: Record<string, string> = { '{': '}', '[': ']', '(': ')' };
+
+/** Adds the brackets that a line opens to `open`, and takes off the ones it closes. */
+function scanBrackets(text: string, open: string[]) {
+  const unclosed = new Set<string>();
+  for (let i = 0; i < text.length; i++) {
+    const character = text[i];
+    if (/["'`]/.test(character)) {
+      if (unclosed.has(character)) {
+        continue;
+      }
+      const quote = /^(?:"""|''')/.exec(text.slice(i, i + 3))?.[0] ?? character;
+      const end = findQuote(text, quote, i + quote.length);
+      if (end >= 0) {
+        i = end + quote.length - 1;
+      } else if (quote.length > 1) {
+        return;
+      } else {
+        unclosed.add(quote);
+      }
+    } else if (text.startsWith('/*', i)) {
+      const end = text.indexOf('*/', i + 2);
+      i = end < 0 ? text.length : end + 1;
+    } else if (/^\s(?:#|\/\/)/.test(text.slice(i, i + 3))) {
+      return; // A bracket in a comment doesn't count
+    } else if (closers[character]) {
+      open.push(closers[character]);
+    } else if (character === open[open.length - 1]) {
+      open.pop();
+    }
+  }
+}
+
+/** The tag around a value, when it closes on a later line. */
+function getOpenTag(text: string, valueStart: number) {
+  const name = /^<([^\s<>/!?]+)/.exec(text.slice(text.lastIndexOf('<', valueStart - 1)))?.[1];
+  // These HTML tags are never closed
+  const isEmpty = /^(?:br|hr|img|input|link|meta)$/i.test(name ?? '');
+  const depth = name && !isEmpty ? countTags(text, name) : 0;
+  return name && depth > 0 ? { name, depth } : undefined;
+}
+
+/** How many tags with this name a line opens, less the ones it closes. */
+function countTags(text: string, name: string) {
+  let depth = 0;
+  for (const [, slash, tag, end] of text.matchAll(/<(\/?)([^\s<>/]+)[^<>]*?(\/?)>/g)) {
+    if (tag === name && !end) {
+      depth += slash ? -1 : 1;
+    }
+  }
+  return depth;
 }
 
 /** The column where the text starts, after any `- ` that marks a list item. */

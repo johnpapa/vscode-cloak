@@ -108,10 +108,11 @@ apiToken:
 password:
 ```
 
-- It is a regular expression. It matches any part of a name, and capitals don't matter.
+- It is a regular expression. It matches any part of a name, and capitals don't matter. To match only whole names, use `^password$`.
 - It applies to every file in `cloak.files`, but not to `.env` files.
-- Everything under a matching name is hidden too, such as a whole `secrets:` block.
-- The name has to be on the same line as its value, and before it. If a file keeps them apart, such as `"name": "API_KEY"` above `"value": "..."`, leave `cloak.fileKeys` empty.
+- Everything under a matching name is hidden too, such as a whole `secrets:` block or `[secrets]` section.
+- Text after a matching word and a space is hidden, as in `password made-up`. This can also hide part of a sentence.
+- The name has to come before its value. If a file keeps them apart, such as `"name": "API_KEY"` above `"value": "..."`, leave `cloak.fileKeys` empty.
 
 When Cloak can't tell a name from a value, it hides the whole line.
 
@@ -122,7 +123,7 @@ When Cloak can't tell a name from a value, it hides the whole line.
 - The **Outline** panel, for JSON files. Close it
 - An inline diff, on removed lines. Use the side by side view, in a window wide enough for it
 - Search results and peek windows
-- Suggestions as you type in a listed file. Cloak turns off word suggestions in `.env` files only
+- Suggestions as you type in a listed file. Cloak turns off word suggestions in `.env` files only, and that needs VS Code 1.106 or later
 - The minimap, if you made it larger
 - The editor, for a split second when you open a file. Open it before you share
 
