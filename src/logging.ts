@@ -31,7 +31,7 @@ function prepareMessage(value: string | object | undefined, indent: boolean) {
     if (Array.isArray(value)) {
       text = `${prefix}${JSON.stringify(value, null, 2)}`;
     } else {
-      Object.entries(value).map(item => {
+      Object.entries(value).map((item) => {
         text += `${prefix}${item[0]} = ${item[1]}\n`;
       });
     }

@@ -2,6 +2,21 @@
 
 All notable changes to the "vscode-cloak" extension will be documented in this file.
 
+## Unreleased
+
+- Changed how Cloak reads the files in `cloak.files` when `cloak.fileKeys` is set: a line stays visible only when it has a clear name, and most other lines are hidden. More ordinary text is hidden than before. Markdown, text and `.conf` files stay readable. See [Lines that aren't clear](https://github.com/johnpapa/vscode-cloak#lines-that-arent-clear). ([#173](https://github.com/johnpapa/vscode-cloak/issues/173))
+- Fixed values that stayed visible with `cloak.fileKeys`, such as `define('DB_PASSWORD', 'made-up')`, private keys, text over several lines, a value on the line below its name, and comments. ([#173](https://github.com/johnpapa/vscode-cloak/issues/173))
+- Fixed `cloak.files` and `cloak.fileKeys` being ignored when they are typed another way, such as `"secrets.yaml"` without a list, `~/.aws/credentials`, a folder, `password, token` or `/password/i`. ([#174](https://github.com/johnpapa/vscode-cloak/issues/174))
+- Fixed `cloak.files`, `cloak.fileKeys` and `cloak.hideComments` in the settings of one folder in a workspace with several. Thanks to [@BalderSKY](https://github.com/BalderSKY) for part of this. When you and a workspace both set `cloak.fileKeys`, both now count. ([#175](https://github.com/johnpapa/vscode-cloak/issues/175))
+- Fixed workspace settings that could show what you hide. A workspace can no longer narrow the files on your own list with `cloak.fileKeys`, take away from `cloak.environmentKeys`, or turn off `cloak.hideComments`. To see comments, turn it off in your user settings. ([#175](https://github.com/johnpapa/vscode-cloak/issues/175))
+- Fixed a `cloak.fileKeys` pattern that takes forever, such as `(\w+\s?)+$`, which left the file visible. Every value is hidden instead. ([#176](https://github.com/johnpapa/vscode-cloak/issues/176))
+- Changed the message when Cloak can't change your settings, so it says why. ([#177](https://github.com/johnpapa/vscode-cloak/issues/177))
+- Fixed `.env` files with other names, such as `.envrc`, `.env-local` and `.dev.vars`, which stayed visible. VS Code now opens most of them as Dotenv files, without word suggestions. ([#177](https://github.com/johnpapa/vscode-cloak/issues/177))
+- Fixed values that stayed visible with `cloak.fileKeys` in a Kubernetes Secret, in comments inside a block that is hidden, and when a value comes before its name. ([#173](https://github.com/johnpapa/vscode-cloak/issues/173))
+- Fixed a slow editor with a `cloak.fileKeys` pattern such as `.*password.*` and a very long line. ([#176](https://github.com/johnpapa/vscode-cloak/issues/176))
+- Fixed changes to Cloak's settings that didn't take effect in `.env` files until the next `Cloak: Hide Secrets`. `Cloak: Restore Default Scopes` now takes your settings out, so they follow the defaults. ([#177](https://github.com/johnpapa/vscode-cloak/issues/177))
+- Added a test that puts made-up secrets into thousands of generated files, and fails if any part of one shows. ([#173](https://github.com/johnpapa/vscode-cloak/issues/173))
+
 ## 0.6.2 - 2026-12-30
 
 - Fixed `cloak.fileKeys` patterns such as `^password$` and `password.*`, which missed names. ([#166](https://github.com/johnpapa/vscode-cloak/issues/166))

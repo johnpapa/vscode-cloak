@@ -49,7 +49,7 @@ suite('Basic Extension Tests', () => {
     const indexedCommands: { [idx: string]: Commands } = Commands as any;
 
     for (const command in indexedCommands) {
-      const result = commandCollection.some(c => c.command === indexedCommands[command]);
+      const result = commandCollection.some((c) => c.command === indexedCommands[command]);
       assert.ok(result);
     }
   });
@@ -60,21 +60,21 @@ suite('Basic Extension Tests', () => {
     const indexedSettings: { [idx: string]: Settings } = Settings as any;
     for (const setting in indexedSettings) {
       const result = properties.some(
-        property => property === `${extensionShortName}.${indexedSettings[setting]}`,
+        (property) => property === `${extensionShortName}.${indexedSettings[setting]}`,
       );
       assert.ok(result);
     }
   });
 
-  test('package.json commands registered in extension', done => {
+  test('package.json commands registered in extension', (done) => {
     const commandStrings: string[] = extension.packageJSON.contributes.commands.map(
       (c: ICommand) => c.command,
     );
 
     vscode.commands.getCommands(true).then((allCommands: string[]) => {
-      const commands = allCommands.filter(c => c.startsWith(`${extensionShortName}.`));
-      commands.forEach(command => {
-        const result = commandStrings.some(c => c === command);
+      const commands = allCommands.filter((c) => c.startsWith(`${extensionShortName}.`));
+      commands.forEach((command) => {
+        const result = commandStrings.some((c) => c === command);
         assert.ok(result);
       });
       done();

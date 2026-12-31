@@ -6,7 +6,15 @@ import * as vscode from 'vscode';
 import { getHiddenPartsOf } from '../../files';
 import { getStatusBarItem } from '../../statusbar';
 import { Commands, getExtension, ISettings, TextMateScopeDefaults } from '../../models';
-import { updateEnvironmentKeys, updateFileKeys, updateFiles } from '../../configuration';
+import {
+  getEnvironmentKeys,
+  getHideComments,
+  getTextMateRules,
+  updateEnvironmentKeys,
+  updateFileKeys,
+  updateFiles,
+  updateHideComments,
+} from '../../configuration';
 import { executeCommand } from './lib/constants';
 import { show } from './lib/show';
 import { setupTestSuite, teardownTestSuite } from './lib/setup-teardown-test-suite';
@@ -41,6 +49,10 @@ suite('Settings', () => {
   teardown(async () => {
     await config().update(colors, undefined, Workspace);
     await config().update('cloak.files', undefined, Workspace);
+    await config().update('cloak.fileKeys', undefined, Workspace);
+    await config().update('cloak.environmentKeys', undefined, Workspace);
+    await config().update('cloak.hideComments', undefined, Workspace);
+    await updateHideComments(false);
   });
   suiteTeardown(async () => {
     await config().update(colors, undefined, Global);
@@ -122,7 +134,16 @@ suite('Settings', () => {
   suite('.env files', () => {
     test('every value is hidden, whatever the file is called', async () => {
       await executeCommand(Commands.hideSecrets);
-      for (const file of ['.env', '.env.local', 'prod.env']) {
+      for (const file of [
+        '.env',
+        '.env.local',
+        'prod.env',
+        '.envrc',
+        '.env-local',
+        '.ENV.x',
+        '.dev.vars',
+        'a.env.prod',
+      ]) {
         assert.strictEqual(await look(file, 'A="b\nc="\nD=(e)'), 'A=**\n***\nD=***', file);
       }
       assert.strictEqual(await look('notes.txt', 'A=b'), 'A=b');
@@ -167,6 +188,149 @@ suite('Settings', () => {
     assert.strictEqual(await look('mine.json', '"a": 1'), '"a": *');
     assert.strictEqual(await look('theirs.json', '"a": 1'), '"a": *');
     assert.strictEqual(await look('local.settings.json', '"a": 1'), '"a": 1');
+  });
+
+  test('a workspace can add to cloak.fileKeys but not show what the user hides', async () => {
+    const text = '"a": 1\n"b": 2\n"c": 3';
+    await updateFiles(['mine.json']);
+    await updateFileKeys('^a$');
+    await config().update('cloak.fileKeys', '^b$', Workspace);
+    await executeCommand(Commands.hideSecrets);
+    assert.strictEqual(await look('mine.json', text), '"a": *\n"b": *\n"c": 3');
+    await updateFileKeys('');
+    assert.strictEqual(await look('mine.json', text), '"a": *\n"b": *\n"c": *');
+  });
+
+  test('a workspace cannot narrow a file on your list when you have no cloak.fileKeys', async () => {
+    const text = '"a": 1\n"b": 2';
+    await updateFiles(['mine.json']);
+    await config().update('cloak.files', ['theirs.json'], Workspace);
+    await config().update('cloak.fileKeys', '^b$', Workspace);
+    await executeCommand(Commands.hideSecrets);
+    assert.strictEqual(await look('mine.json', text), '"a": *\n"b": *');
+    assert.strictEqual(await look('theirs.json', text), '"a": 1\n"b": *');
+  });
+
+  test('a workspace cannot take scopes away or show comments', async () => {
+    await updateEnvironmentKeys('mine.a, mine.b');
+    await updateHideComments(true);
+    await config().update('cloak.environmentKeys', 'mine.b,theirs', Workspace);
+    await config().update('cloak.hideComments', false, Workspace);
+    assert.strictEqual(getEnvironmentKeys(), 'mine.a,mine.b,theirs');
+    assert.strictEqual(getHideComments(), true);
+    await updateHideComments(false);
+    assert.strictEqual(getHideComments(), false);
+    await config().update('cloak.hideComments', true, Workspace);
+    assert.strictEqual(getHideComments(), true);
+  });
+
+  test('code with a name such as .env-config.ts stays code', async () => {
+    const file = path.join(folder, '.env-config.json');
+    fs.writeFileSync(file, '{ "a": 1 }');
+    const document = await vscode.workspace.openTextDocument(file);
+    assert.strictEqual(document.languageId, 'json');
+    await executeCommand(Commands.hideSecrets);
+    assert.deepStrictEqual(getHiddenPartsOf(document), []);
+  });
+
+  test('a listed file stays hidden after another one takes too long', async () => {
+    await updateFiles(['*.yaml']);
+    await updateFileKeys('(\\w+\\s?)+$|password');
+    await updateHideComments(false);
+    await executeCommand(Commands.hideSecrets);
+    const before = await look('a.yaml', '# password: ZQ\nregion: east');
+    assert.ok(!before.includes('ZQ'), before);
+    const slow = await look('b.yaml', `${'a'.repeat(60)}!: ZQ\n# password: ZQ`);
+    assert.ok(!slow.includes('ZQ'), slow);
+    assert.strictEqual(await look('a.yaml', '# password: ZQ\nregion: east'), before);
+  });
+
+  test('a README is hidden only when it is in cloak.files', async () => {
+    const text = 'Run it first.\npassword: ZQ';
+    await updateFiles(['mine.yaml']);
+    await updateFileKeys('password');
+    await executeCommand(Commands.hideSecrets);
+    assert.strictEqual(await look('README.md', text), text);
+    await updateFiles(['*.md', '*.txt', '*.conf']);
+    const hidden = 'Run it first.\npassword: **';
+    assert.strictEqual(await look('README.md', text), hidden);
+    assert.strictEqual(await look('notes.txt', text), hidden);
+    assert.strictEqual(await look('app.conf', text), hidden);
+    assert.strictEqual(await look('passwords.txt', text), `${'*'.repeat(13)}\npassword: **`);
+  });
+
+  test('a file set to Dotenv is hidden, whatever its name', async () => {
+    const file = path.join(folder, '.env-local.json');
+    fs.writeFileSync(file, 'API_KEY=ZQ');
+    const opened = await vscode.workspace.openTextDocument(file);
+    await executeCommand(Commands.hideSecrets);
+    assert.deepStrictEqual(getHiddenPartsOf(opened), []);
+    const document = await vscode.languages.setTextDocumentLanguage(opened, 'dotenv');
+    assert.strictEqual(getHiddenPartsOf(document).length, 1);
+  });
+
+  test('a wide pattern in a workspace does not show what yours hides', async () => {
+    const text = '<add value="Server=a;Password=b;User=c" key="MainSecret" />';
+    await updateFiles(['web.config']);
+    await executeCommand(Commands.hideSecrets);
+    await updateFileKeys('secret|token');
+    const hidden = await look('web.config', text);
+    assert.ok(!hidden.includes('Password'), hidden);
+    await config().update('cloak.fileKeys', 'user.*', Workspace);
+    assert.strictEqual(await look('web.config', text), hidden);
+    await config().update('cloak.fileKeys', undefined, Workspace);
+    await updateFileKeys('secret|token|user.*');
+    assert.strictEqual(await look('web.config', text), hidden);
+  });
+
+  ['(-+)*(token|secret)', '(.*,)*token'].forEach((pattern) => {
+    test(`a pattern that takes forever on some lines hides every value: ${pattern}`, async () => {
+      await updateFiles(['mine.yaml']);
+      await updateFileKeys(pattern);
+      await executeCommand(Commands.hideSecrets);
+      const text = `${'-'.repeat(70)}\n${'1,'.repeat(70)}\na: 1`;
+      assert.ok((await look('mine.yaml', text)).endsWith('a: *'));
+    });
+  });
+
+  ['(\\w+\\s?)+$', '^([a-z]+[_-]?)+(key|secret)$'].forEach((pattern) => {
+    test(`a pattern that takes forever hides every value: ${pattern}`, async () => {
+      await updateFiles(['mine.json']);
+      await updateFileKeys(pattern);
+      await executeCommand(Commands.hideSecrets);
+      assert.strictEqual(
+        await look('mine.json', `"${'A'.repeat(50)}": 1\n"b": 2`),
+        `"${'A'.repeat(50)}": *\n"b": *`,
+      );
+    });
+  });
+
+  test('.env files with other names are Dotenv files too', async () => {
+    for (const name of ['.dev.vars', '.env-local', 'app.env.local', 'app.env.test.local', '.env']) {
+      const file = path.join(fs.mkdtempSync(path.join(folder, 'e-')), name);
+      fs.writeFileSync(file, 'A=1');
+      assert.strictEqual((await vscode.workspace.openTextDocument(file)).languageId, 'dotenv');
+    }
+  });
+
+  test('a scope setting that changes while secrets are hidden takes effect', async () => {
+    await executeCommand(Commands.hideSecrets);
+    await updateEnvironmentKeys('my.scope');
+    const start = Date.now();
+    const scope = () => getTextMateRules().find((rule) => rule.name === 'envKeys')?.scope;
+    while (scope() !== 'my.scope' && Date.now() - start < 1500) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.strictEqual(scope(), 'my.scope');
+  });
+
+  test('Restore Default Scopes takes the settings out, so they follow the defaults', async () => {
+    await updateEnvironmentKeys('my.scope');
+    await executeCommand(Commands.restoreDefaultScopes);
+    assert.strictEqual(
+      vscode.workspace.getConfiguration('cloak').inspect('environmentKeys')?.globalValue,
+      undefined,
+    );
   });
 
   test('the status bar says whether secrets are hidden', async () => {

@@ -46,9 +46,27 @@
     }
   },
   "contributes": {
+    "languages": [
+      {
+        "id": "dotenv",
+        "filenamePatterns": [
+          ".env-{local,dev,development,test,testing,stage,staging,qa,ci,docker,prod,production,example,sample,template,bak}",
+          ".env_{local,dev,development,test,testing,stage,staging,qa,ci,docker,prod,production,example,sample,template,bak}",
+          "*.env.{dev,development,test,staging,prod,production}.local",
+          ".dev.vars",
+          ".dev.vars.*",
+          "*.env.{local,example,sample,template,dev,development,test,staging,prod,production,bak}"
+        ]
+      }
+    ],
     "configurationDefaults": {
       "[dotenv]": {
-        "editor.wordBasedSuggestions": "off"
+        "editor.wordBasedSuggestions": "off",
+        "editor.find.seedSearchStringFromSelection": "never"
+      },
+      "[env]": {
+        "editor.wordBasedSuggestions": "off",
+        "editor.find.seedSearchStringFromSelection": "never"
       }
     },
     "commands": [
@@ -73,6 +91,7 @@
       "properties": {
         "cloak.hideComments": {
           "type": "boolean",
+          "scope": "resource",
           "default": true,
           "description": "Specifies whether comments will be affected"
         },
@@ -88,6 +107,7 @@
         },
         "cloak.files": {
           "type": "array",
+          "scope": "resource",
           "items": {
             "type": "string"
           },
@@ -98,6 +118,7 @@
         },
         "cloak.fileKeys": {
           "type": "string",
+          "scope": "resource",
           "default": "",
           "markdownDescription": "In the files listed in `#cloak.files#`, hide only the values of names that match this regular expression, such as `password|token|secret|key`. Capitals don't matter. When empty, every value is hidden"
         }

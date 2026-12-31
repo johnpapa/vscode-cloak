@@ -1,10 +1,10 @@
-import { getExtension, ISettings, TextMateScopeDefaults } from '../../../models';
+import { getExtension, ISettings, Settings, TextMateScopeDefaults } from '../../../models';
 import {
   getHideComments,
   getEnvironmentKeys,
   getEnvironmentComments,
   getFiles,
-  getFileKeys,
+  readConfiguration,
   updateEnvironmentKeys,
   updateEnvironmentComments,
   updateHideComments,
@@ -23,7 +23,7 @@ export async function setupTestSuite(
   originalValues.environmentKeys = getEnvironmentKeys();
   originalValues.environmentComments = getEnvironmentComments();
   originalValues.files = getFiles();
-  originalValues.fileKeys = getFileKeys();
+  originalValues.fileKeys = readConfiguration<string>(Settings.FileKeys, '');
 
   // Set the test values
   await updateEnvironmentKeys(TextMateScopeDefaults.envKeys);
